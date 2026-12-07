@@ -867,5 +867,10 @@
   "upload.q_open": "Avaa",
   "upload.q_remove": "Poista jonosta",
   "upload.q_error": "Lataus ei onnistunut. Tarkista yhteys ja että olet yhä kirjautuneena.",
-  "upload.q_summary": "{done} ladattu, {failed} epäonnistui."
+  "upload.q_summary": "{done} ladattu, {failed} epäonnistui.",
+  "overview.counts": "Tiedostot tyypeittäin",
+  "overview.count_all": "Kaikki tiedostot",
+  "overview.count_pages": "Verkkosivut",
+  "overview.count_images": "Kuvat",
+  "overview.count_documents": "PDF ja Word"
 }

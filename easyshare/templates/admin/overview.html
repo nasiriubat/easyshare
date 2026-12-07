@@ -104,6 +104,12 @@
   </div>
 
   <div class="panel-stack">
+    <section class="count-grid" aria-label="{{ t('overview.counts') }}">
+      <a class="count-card" href="{{ url_for('files.index') }}">{{ icon('files') }}<div><div class="count-value">{{ stats.files }}</div><div class="count-label">{{ t('overview.count_all') }}</div></div></a>
+      <div class="count-card">{{ icon('file-code') }}<div><div class="count-value">{{ stats.kinds.pages }}</div><div class="count-label">{{ t('overview.count_pages') }}</div></div></div>
+      <div class="count-card">{{ icon('image') }}<div><div class="count-value">{{ stats.kinds.images }}</div><div class="count-label">{{ t('overview.count_images') }}</div></div></div>
+      <div class="count-card">{{ icon('file-text') }}<div><div class="count-value">{{ stats.kinds.documents }}</div><div class="count-label">{{ t('overview.count_documents') }}</div></div></div>
+    </section>
     <section class="panel" aria-labelledby="week-heading">
       <h2 id="week-heading" class="panel-title">{{ t('overview.this_week') }}</h2>
       <dl class="kv">
@@ -111,7 +117,6 @@
         <dt>{{ t('overview.downloads_week') }}</dt><dd>{{ stats.downloads_week }}</dd>
         <dt><a href="{{ url_for('manage.activity', event='share.', result='denied') }}">{{ t('overview.denied_week') }}</a></dt><dd>{{ stats.denied_week }}</dd>
         <dt><a href="{{ url_for('shares.index', state='active') }}">{{ t('overview.active_links') }}</a></dt><dd>{{ stats.active_links }}</dd>
-        <dt><a href="{{ url_for('files.index') }}">{{ t('overview.files') }}</a></dt><dd>{{ stats.files }} <span class="kv-note">{{ t('overview.files_note', published=stats.published) }}</span></dd>
         {% if stats.users is defined %}<dt><a href="{{ url_for('admin.user_list') }}">{{ t('overview.active_users') }}</a></dt><dd>{{ stats.users }}</dd>{% endif %}
       </dl>
     </section>

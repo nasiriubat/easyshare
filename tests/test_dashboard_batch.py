@@ -192,6 +192,7 @@ def test_overview_is_an_action_centre_scoped_to_the_user(app, cfg, browser, owne
         pub = db.scalar(select(User).where(User.email_norm == "pub@example.com"))
         mine, theirs = stats.overview(boss, cfg), stats.overview(pub, cfg)
         assert mine["files"] == 2 and mine["opens_week"] == 3 and mine["active_links"] == 1
+        assert mine["kinds"] == {"pages": 2, "images": 0, "documents": 0}
         assert mine["top"][0][0].name == "Popular" and mine["top"][0][1] == 3
         assert [a.name for a in mine["drafts"]] == ["waiting"] and len(mine["expiring"]) == 1
         assert {a.name for a, _exposure in mine["recent"]} == {"Popular", "waiting"}
@@ -199,7 +200,7 @@ def test_overview_is_an_action_centre_scoped_to_the_user(app, cfg, browser, owne
     page = browser.get("/admin/").get_data(as_text=True)
     assert "Needs your attention" in page and "Links ending within 7 days: 1" in page and "Files with a draft waiting to be published: 1" in page
     assert "Two-factor verification is off" in page and "Recent files" in page and 'class="recent-card"' in page
-    assert "This week" in page and "Popular" in page and "<svg class=\"chart\"" not in page and "style=" not in page
+    assert 'class="count-grid"' in page and "PDF and Word" in page and "This week" in page and "Popular" in page and "<svg class=\"chart\"" not in page and "style=" not in page
     pub_page = Browser(app)
     pub_page.login("pub@example.com")
     quiet = pub_page.get("/admin/").get_data(as_text=True)

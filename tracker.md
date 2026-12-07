@@ -39,7 +39,7 @@ Spec: [EasyShare-PRD.md](EasyShare-PRD.md). Totals: 98 done, 0 partly done, 2 no
 |---|---|---|
 | Upload HTML, ZIP website, PDF, DOCX, images; paste HTML | done | Private by default |
 | Choose a folder and tags while uploading or pasting | done | Also "Upload here" on a folder page; moving later is on the file page and in bulk actions |
-| Upload page: two columns and a live queue | done | Files are sent one at a time; each row shows Ready, Uploading (with progress), Processing, Uploaded or Failed with the reason. Works as a plain form without scripts |
+| Upload page: two columns and a live queue | done | The queue sits directly under the drop area. Files are sent one at a time; each row shows Ready, Uploading (with progress), Processing, Uploaded or Failed with the reason. Works as a plain form without scripts |
 | Hostile archive and disguised file rejection | done |  |
 | Upload compatibility notes | done |  |
 | Immutable private storage | done |  |
@@ -102,7 +102,7 @@ Spec: [EasyShare-PRD.md](EasyShare-PRD.md). Totals: 98 done, 0 partly done, 2 no
 | CSV export (formula-injection safe) | done |  |
 | Removal after 90 days | done | Fixed at 90 days |
 | Plain-language event names and reasons | done | The technical code stays available as a tooltip and in the CSV |
-| Overview as an action centre | done | Shortcuts, "Needs your attention" (links ending soon, refused sign-ins, drafts waiting, two-factor off, logged errors), recent files, recent activity, this week's numbers and most opened files. Publishers see only their own |
+| Overview as an action centre | done | Shortcuts, "Needs your attention" (links ending soon, refused sign-ins, drafts waiting, two-factor off, logged errors), recent files, recent activity, file counts by type (all, web pages, images, PDF and Word), this week's numbers and most opened files. Publishers see only their own |
 | Error log page with "Clear all" | done | Owner and admins. Records failed emails, failed Word conversions and unexpected server errors; keeps the newest 500 |
 
 ## API and agents

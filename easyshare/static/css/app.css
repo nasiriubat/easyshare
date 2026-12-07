@@ -420,3 +420,17 @@ a.stat:hover { border-color: var(--es-accent); }
 .queue-progress { display: block; width: 100%; height: 6px; margin-top: 0.35rem; accent-color: var(--es-accent); }
 .queue-action { min-width: 2rem; text-align: right; }
 .queue-action:empty { display: none; }
+
+/* The queue hangs directly under the drop area, as one piece */
+.queue-box { border: 1px solid var(--es-border); border-top: 0; border-radius: 0 0 10px 10px; overflow: hidden; }
+.dropzone:has(+ .queue-box:not([hidden])) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.queue-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.625rem 1rem; background: var(--es-bg); border-bottom: 1px solid var(--es-border); }
+.queue-box .queue-item { padding: 0.625rem 1rem; }
+
+/* Overview: file counts by type */
+.count-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.count-card { display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 1rem; background: var(--es-surface); border: 1px solid var(--es-border); border-radius: 10px; color: var(--es-text); text-decoration: none; min-width: 0; }
+a.count-card:hover { border-color: var(--es-border-strong); color: var(--es-text); }
+.count-card > .icon { width: 1.5rem; height: 1.5rem; color: var(--es-accent); flex: none; }
+.count-value { font-size: 1.375rem; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.count-label { color: var(--es-muted); font-size: 0.8125rem; }

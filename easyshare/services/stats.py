@@ -55,6 +55,8 @@ def overview(user: User, cfg: Config) -> dict:
         "downloads_week": _count(user, "share.download", week, result="ok"),
         "denied_week": _count(user, "share.auth", week, result="denied"),
         "top": top, "top_max": max((n for _a, n in top), default=0),
+        "kinds": {"pages": sum(1 for a in files if a.kind in ("html", "site")), "images": sum(1 for a in files if a.kind == "image"),
+                  "documents": sum(1 for a in files if a.kind in ("pdf", "docx"))},
         # Files whose newest version is not the published one: something is waiting for a decision.
         "drafts": [a for a in files if a.versions and a.versions[0].id != a.current_version_id],
         "recent": [(a, shares.exposure(a, cfg)) for a in sorted(files, key=lambda a: a.updated_at, reverse=True)[:4]],

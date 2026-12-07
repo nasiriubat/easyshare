@@ -867,5 +867,10 @@
   "upload.q_open": "Open",
   "upload.q_remove": "Remove from the queue",
   "upload.q_error": "The upload did not go through. Check your connection and that you are still signed in.",
-  "upload.q_summary": "{done} uploaded, {failed} failed."
+  "upload.q_summary": "{done} uploaded, {failed} failed.",
+  "overview.counts": "Files by type",
+  "overview.count_all": "All files",
+  "overview.count_pages": "Web pages",
+  "overview.count_images": "Images",
+  "overview.count_documents": "PDF and Word"
 }

@@ -15,6 +15,40 @@
         <input class="visually-hidden" id="files" name="files" type="file" multiple required
                accept=".html,.htm,.zip,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif">
       </label>
+      {# The queue. With scripts on, files are sent one by one and each row shows its progress.
+         Without scripts the form posts normally and the results are listed here. #}
+      <div class="queue-box" role="group" aria-labelledby="queue-heading" data-upload-queue{% if not results %} hidden{% endif %}
+               data-t-ready="{{ t('upload.q_ready') }}" data-t-uploading="{{ t('upload.q_uploading') }}" data-t-processing="{{ t('upload.q_processing') }}"
+               data-t-done="{{ t('upload.q_done') }}" data-t-failed="{{ t('upload.q_failed') }}" data-t-open="{{ t('upload.q_open') }}"
+               data-t-remove="{{ t('upload.q_remove') }}" data-t-too-large="{{ t('upload.error.too_large', limit=max_mb) }}"
+               data-t-error="{{ t('upload.q_error') }}" data-t-summary="{{ t('upload.q_summary') }}" data-t-none="{{ t('upload.error.none') }}"
+               data-t-notes="{{ t('upload.has_warnings') }}" data-max-bytes="{{ max_mb * 1024 * 1024 }}">
+        <div class="queue-head">
+          <h2 id="queue-heading" class="panel-title mb-0">{{ t('upload.queue') }} <span class="text-secondary fw-normal ms-1" data-upload-count></span></h2>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('files.index') }}" data-upload-all{% if not results %} hidden{% endif %}>{{ t('nav.files') }}</a>
+        </div>
+        <p class="visually-hidden" role="status" aria-live="polite" data-upload-status></p>
+        <ul class="queue-list" data-upload-list>
+          {% for r in results or [] %}
+          <li class="queue-item {{ 'ok' if r.ok else 'failed' }}">
+            {{ icon('file') }}
+            <div class="queue-name">{% if r.ok %}<a href="{{ url_for('files.detail', artifact_id=r.artifact.id) }}">{{ r.name }}</a>{% else %}<span class="fw-medium">{{ r.name }}</span>{% endif %}
+              <div class="text-secondary small">{% if r.ok %}{{ t('upload.stored_private') }}{% if r.warnings %} · {{ t('upload.has_warnings') }}{% endif %}{% else %}{{ r.error }}{% endif %}</div></div>
+            <span class="badge badge-status {{ 'badge-status-active' if r.ok else 'badge-status-suspended' }}">{{ t('upload.q_done') if r.ok else t('upload.q_failed') }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        <template data-upload-row>
+          <li class="queue-item">
+            {{ icon('file') }}
+            <div class="queue-name"><span class="fw-medium" data-row-name></span>
+              <div class="text-secondary small" data-row-note></div>
+              <progress class="queue-progress" max="100" value="0" hidden data-row-progress></progress></div>
+            <span class="badge badge-soft" data-row-state></span>
+            <span class="queue-action" data-row-action><button type="button" class="btn btn-icon btn-icon-danger" data-row-remove>{{ icon('x') }}</button></span>
+          </li>
+        </template>
+      </div>
       <div class="alert alert-info d-flex gap-2 align-items-start mt-3 mb-0" role="note">{{ icon('lock') }}<div>{{ t('upload.private_notice') }}</div></div>
     </section>
 
@@ -47,39 +81,5 @@
   </div>
 </form>
 
-{# The queue. With scripts on, files are sent one by one and each row shows its progress.
-   Without scripts the form posts normally and the results are listed here. #}
-<section class="panel p-0" aria-labelledby="queue-heading" data-upload-queue{% if not results %} hidden{% endif %}
-         data-t-ready="{{ t('upload.q_ready') }}" data-t-uploading="{{ t('upload.q_uploading') }}" data-t-processing="{{ t('upload.q_processing') }}"
-         data-t-done="{{ t('upload.q_done') }}" data-t-failed="{{ t('upload.q_failed') }}" data-t-open="{{ t('upload.q_open') }}"
-         data-t-remove="{{ t('upload.q_remove') }}" data-t-too-large="{{ t('upload.error.too_large', limit=max_mb) }}"
-         data-t-error="{{ t('upload.q_error') }}" data-t-summary="{{ t('upload.q_summary') }}" data-t-none="{{ t('upload.error.none') }}"
-         data-t-notes="{{ t('upload.has_warnings') }}" data-max-bytes="{{ max_mb * 1024 * 1024 }}">
-  <div class="panel-head d-flex align-items-center justify-content-between gap-2">
-    <h2 id="queue-heading" class="panel-title mb-0">{{ t('upload.queue') }} <span class="text-secondary fw-normal ms-1" data-upload-count></span></h2>
-    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('files.index') }}" data-upload-all{% if not results %} hidden{% endif %}>{{ t('nav.files') }}</a>
-  </div>
-  <p class="visually-hidden" role="status" aria-live="polite" data-upload-status></p>
-  <ul class="queue-list" data-upload-list>
-    {% for r in results or [] %}
-    <li class="queue-item {{ 'ok' if r.ok else 'failed' }}">
-      {{ icon('file') }}
-      <div class="queue-name">{% if r.ok %}<a href="{{ url_for('files.detail', artifact_id=r.artifact.id) }}">{{ r.name }}</a>{% else %}<span class="fw-medium">{{ r.name }}</span>{% endif %}
-        <div class="text-secondary small">{% if r.ok %}{{ t('upload.stored_private') }}{% if r.warnings %} · {{ t('upload.has_warnings') }}{% endif %}{% else %}{{ r.error }}{% endif %}</div></div>
-      <span class="badge badge-status {{ 'badge-status-active' if r.ok else 'badge-status-suspended' }}">{{ t('upload.q_done') if r.ok else t('upload.q_failed') }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  <template data-upload-row>
-    <li class="queue-item">
-      {{ icon('file') }}
-      <div class="queue-name"><span class="fw-medium" data-row-name></span>
-        <div class="text-secondary small" data-row-note></div>
-        <progress class="queue-progress" max="100" value="0" hidden data-row-progress></progress></div>
-      <span class="badge badge-soft" data-row-state></span>
-      <span class="queue-action" data-row-action><button type="button" class="btn btn-icon btn-icon-danger" data-row-remove>{{ icon('x') }}</button></span>
-    </li>
-  </template>
-</section>
 <script src="{{ url_for('static', filename='js/upload.js') }}"></script>
 {% endblock %}
