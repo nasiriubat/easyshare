@@ -687,8 +687,6 @@
   "users.confirm_sessions": "Sign {name} out on every device?",
   "folders.upload_here": "Upload here",
   "api.mcp_link": "Using an AI agent? See MCP server",
-  "overview.files": "Files",
-  "overview.files_note": "{published} published",
   "overview.active_links": "Active links",
   "overview.opens_week": "Opens, last 7 days",
   "overview.opens_before": "{count} in the 7 days before",

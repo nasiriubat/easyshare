@@ -687,8 +687,6 @@
   "users.confirm_sessions": "Kirjataanko {name} ulos kaikilta laitteilta?",
   "folders.upload_here": "Lataa tänne",
   "api.mcp_link": "Käytätkö tekoälyavustajaa? Katso MCP-palvelin",
-  "overview.files": "Tiedostot",
-  "overview.files_note": "{published} julkaistu",
   "overview.active_links": "Aktiiviset linkit",
   "overview.opens_week": "Avaukset, viimeiset 7 päivää",
   "overview.opens_before": "{count} sitä edeltävinä 7 päivänä",
