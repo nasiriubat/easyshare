@@ -238,6 +238,7 @@ def build_server(client: Client):
     import inspect
 
     from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
 
     server = MCPServer("easyshare", instructions=INSTRUCTIONS)
     import typing
@@ -250,7 +251,12 @@ def build_server(client: Client):
                       for name, p in inspect.signature(func).parameters.items() if name != "client"]
 
         def tool(*args, __func=func, **kwargs):
-            return __func(client, *args, **kwargs)
+            try:
+                return __func(client, *args, **kwargs)
+            except (EasyShareError, ValueError) as exc:
+                # A refusal the agent should read and act on (missing confirmation, wrong
+                # scope, unknown id, local files off). Anything else stays a generic crash.
+                raise ToolError(str(exc)) from exc
 
         tool.__name__ = tool.__qualname__ = func.__name__
         tool.__doc__ = func.__doc__

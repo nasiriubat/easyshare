@@ -143,9 +143,13 @@ def test_real_stdio_server_lists_its_tools():
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 listed = await session.list_tools()
-                return {tool.name: tool for tool in listed.tools}
+                refused = await session.call_tool("upload_artifact", {"path": "/etc/hosts"})
+                return {tool.name: tool for tool in listed.tools}, refused
 
-    tools = asyncio.run(asyncio.wait_for(run(), 30))
+    tools, refused = asyncio.run(asyncio.wait_for(run(), 30))
+    # A refusal reaches the agent with its reason, not as a bare "error executing tool".
+    reason = "".join(getattr(part, "text", "") for part in refused.content)
+    assert getattr(refused, "is_error", getattr(refused, "isError", False)) and "Local file upload is off" in reason, reason
     assert set(tools) == {f.__name__ for f in mcp.TOOLS}
     schema = tools["create_share_link"].input_schema
     assert {"label", "mode"} <= set(schema["required"]) and "client" not in schema["properties"]

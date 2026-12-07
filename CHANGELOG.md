@@ -50,3 +50,5 @@ First release.
 - Action buttons on files and folders inside a folder
 - File page organised in tabs
 - Upload page with a queue that shows the progress and result of every file
+- MCP server: a refused tool call now tells the agent why (missing confirmation, unknown id,
+  wrong token, local files off)
