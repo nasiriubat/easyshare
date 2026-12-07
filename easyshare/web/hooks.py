@@ -1,0 +1,249 @@
+"""Request lifecycle for the trusted application origin: host check, session loading,
+CSRF, locale, security headers."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+import secrets
+from functools import wraps
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from flask import Flask, abort, current_app, g, redirect, request, url_for
+from markupsafe import Markup
+
+from ..config import Config
+from ..db import db
+from ..services import auth, errors, folders, settings
+
+CSRF_COOKIE = "es_csrf"
+LANG_COOKIE = "es_lang"
+THEME_COOKIE = "es_theme"
+THEMES = ("system", "light", "dark")
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+TOTP_SETUP_ENDPOINTS = {"admin.profile", "admin.profile_totp", "admin.profile_password", "auth.logout", "auth.set_language",
+                        "auth.set_theme", "static", "branding.theme", "branding.logo", None}
+ICON_DIR = Path(__file__).parent.parent / "static" / "icons"
+_ICON_NAME = re.compile(r"^[a-z0-9-]+$")
+_icon_cache: dict[str, str] = {}
+KIND_ICONS = {"html": "file-code", "site": "globe", "pdf": "file-text", "docx": "file-text", "image": "image"}
+
+
+def cfg() -> Config:
+    """The configuration for this request, with email from the settings page when .env has none."""
+    if "effective_cfg" not in g:
+        g.effective_cfg = settings.effective_config(current_app.config["ES"])
+    return g.effective_cfg
+
+
+def session_cookie_name() -> str:
+    return "es_session" if cfg().dev else "__Host-es_session"
+
+
+def set_session_cookie(response, token: str) -> None:
+    response.set_cookie(
+        session_cookie_name(), token, httponly=True, secure=not cfg().dev, samesite="Lax", path="/"
+    )
+
+
+def clear_session_cookie(response) -> None:
+    response.delete_cookie(session_cookie_name(), path="/")
+
+
+def csrf_token() -> str:
+    binding = g.get("session_token") or g.csrf_cookie
+    return hmac.new(cfg().secret_key, b"csrf:" + binding.encode(), hashlib.sha256).hexdigest()
+
+
+def icon(name: str, cls: str = "") -> Markup:
+    """Inline a bundled Lucide icon. Names are validated; content comes only from disk."""
+    if not _ICON_NAME.match(name):
+        return Markup("")
+    if name not in _icon_cache:
+        path = ICON_DIR / f"{name}.svg"
+        svg = path.read_text(encoding="utf-8") if path.is_file() else ""
+        svg = re.sub(r"<!--.*?-->", "", svg, flags=re.S).strip()
+        svg = re.sub(r'\s(width|height|class)="[^"]*"', "", svg, count=3)
+        _icon_cache[name] = svg
+    extra = re.sub(r"[^a-zA-Z0-9 _-]", "", cls)
+    return Markup(_icon_cache[name].replace("<svg", f'<svg class="icon {extra}" aria-hidden="true"', 1))
+
+
+def paginate(items: list, size: int = 25) -> tuple[list, int, int]:
+    """(items on this page, page number, number of pages) from the `page` query value."""
+    pages = max((len(items) + size - 1) // size, 1)
+    try:
+        page_no = min(max(int(request.args.get("page", 1)), 1), pages)
+    except ValueError:
+        page_no = 1
+    return items[(page_no - 1) * size:page_no * size], page_no, pages
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if g.user is None:
+            target = request.full_path.rstrip("?") if request.method == "GET" else None
+            return redirect(url_for("auth.login", next=target))
+        return view(*args, **kwargs)
+
+    return wrapper
+
+
+def roles_required(*roles: str):
+    def decorator(view):
+        @wraps(view)
+        @login_required
+        def wrapper(*args, **kwargs):
+            if g.user.role not in roles:
+                abort(403)
+            return view(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
+def safe_next(target: str | None) -> str | None:
+    """Only same-site absolute paths are accepted, so login cannot be an open redirect."""
+    if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return None
+    parts = urlsplit(target)
+    if parts.scheme or parts.netloc:
+        return None
+    return target
+
+
+def register(app: Flask) -> None:
+    translator = app.extensions["translator"]
+
+    @app.before_request
+    def _before():
+        conf = cfg()
+        if request.path == "/healthz":
+            g.user = g.session = g.session_token = None
+            return "ok\n", 200, {"Content-Type": "text/plain; charset=utf-8"}
+        if request.host != conf.app_host:
+            abort(400)
+        g.request_id = secrets.token_hex(8)
+        translator.refresh()
+        g.site_name = settings.get("site_name")
+        g.user = None
+        g.session = None
+        g.session_token = None
+
+        token = request.cookies.get(session_cookie_name(), "")
+        sess = auth.load_session(token)
+        if sess is not None:
+            if db.dirty:
+                db.commit()  # persist the sliding idle timestamp
+            g.session = sess
+            g.session_token = token
+            if sess.auth_stage == "full":
+                g.user = sess.user
+
+        g.csrf_cookie = request.cookies.get(CSRF_COOKIE) or ""
+        g.csrf_set = False
+        if not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", g.csrf_cookie):
+            g.csrf_cookie = secrets.token_urlsafe(24)
+            g.csrf_set = True
+
+        accept = request.accept_languages.best_match(translator.locales)
+        g.locale = translator.pick(
+            g.user.locale if g.user else None, request.cookies.get(LANG_COOKIE), accept
+        )
+        theme = g.user.theme if g.user else request.cookies.get(THEME_COOKIE, "system")
+        g.theme = theme if theme in THEMES else "system"
+
+        # When the owner requires two-factor sign-in, accounts without it can only set it up.
+        if (g.user is not None and not g.user.totp_enabled and settings.get("require_totp")
+                and request.endpoint not in TOTP_SETUP_ENDPOINTS and not request.path.startswith(("/api/", "/s/"))):
+            g.must_enroll = True
+            if request.method in SAFE_METHODS:
+                return redirect(url_for("admin.profile") + "#two-factor")
+            abort(403)
+
+        if request.method not in SAFE_METHODS and not request.path.startswith("/api/"):
+            origin = request.headers.get("Origin")
+            if origin is not None and origin != conf.app_origin:
+                abort(403)
+            sent = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
+            if not sent or not hmac.compare_digest(sent, csrf_token()):
+                abort(403)
+
+    @app.after_request
+    def _after(response):
+        conf = cfg()
+        if g.get("csrf_set"):
+            response.set_cookie(
+                CSRF_COOKIE, g.csrf_cookie, httponly=True, secure=not conf.dev, samesite="Lax", path="/"
+            )
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            f"font-src 'self'; connect-src 'self'; frame-src {conf.content_origin}; "
+            "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        # same-origin, not no-referrer: the latter makes browsers send "Origin: null" on
+        # form posts, which would defeat the Origin check above.
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+        if not conf.dev:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        if not request.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.teardown_appcontext
+    def _teardown(exc):
+        if exc is not None:
+            db.rollback()
+        db.remove()
+
+    @app.context_processor
+    def _context():
+        def t(key: str, **params) -> str:
+            return translator.translate(g.get("locale", "en"), key, **params)
+
+        def event_label(code: str) -> str:
+            """Plain-language name of an activity event, or the code itself if it has none."""
+            text = translator.translate(g.get("locale", "en"), "event." + code)
+            return code if text == "event." + code else text
+
+        def reason_label(code: str) -> str:
+            text = translator.translate(g.get("locale", "en"), "reason." + code)
+            return code.replace("_", " ") if text == "reason." + code else text
+
+        return {
+            "t": t,
+            "event_label": event_label,
+            "reason_label": reason_label,
+            "csrf_token": csrf_token,
+            "icon": icon,
+            "current_user": g.get("user"),
+            "locale": g.get("locale", "en"),
+            "locales": [(code, translator.name(code)) for code in translator.locales],
+            "theme": g.get("theme", "system"),
+            "site_name": g.get("site_name", "Easy Share"),
+            "site_footer": settings.get("footer") if "site_name" in g else "",
+            "has_logo": settings.logo_path(cfg()).is_file() if "site_name" in g else False,
+            "totp_required": bool(settings.get("require_totp")) if "site_name" in g else False,
+            "kind_icon": KIND_ICONS.get,
+            "nav_folders": (lambda: folders.tree_for(g.user)) if g.get("user") else (lambda: []),
+            "nav_errors": errors.count if g.get("user") and g.user.role in ("owner", "admin") else (lambda: 0),
+        }
+
+    @app.template_filter("filesize")
+    def _filesize(value):
+        size = float(value or 0)
+        for unit in ("B", "KB", "MB", "GB"):
+            if size < 1024 or unit == "GB":
+                return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+            size /= 1024
+
+    @app.template_filter("dt")
+    def _dt(value):
+        return value.strftime("%Y-%m-%d %H:%M") + " UTC" if value else "—"

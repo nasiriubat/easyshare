@@ -1,0 +1,14 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('totp.recovery_title') }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ t('totp.recovery_title') }}</h1></div>
+<section class="panel">
+  <div class="alert alert-success d-flex gap-2 align-items-start" role="status">{{ icon('check') }}<div>{{ t('totp.enabled') }}</div></div>
+  <p>{{ t('totp.recovery_help') }}</p>
+  <ul class="code-grid" id="recovery-codes">{% for code in codes %}<li>{{ code }}</li>{% endfor %}</ul>
+  <div class="d-flex gap-2 mt-3">
+    <button class="btn btn-outline-secondary" type="button" data-copy="#recovery-codes" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
+    <a class="btn btn-primary" href="{{ url_for('admin.profile') }}">{{ t('totp.saved_codes') }}</a>
+  </div>
+</section>
+{% endblock %}

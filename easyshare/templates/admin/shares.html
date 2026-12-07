@@ -1,0 +1,30 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('nav.shares') }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ t('nav.shares') }}</h1></div>
+<form class="filter-bar" method="get" role="search">
+  <div class="search-field">{{ icon('search') }}<input class="form-control" type="search" name="q" value="{{ query }}" placeholder="{{ t('shares.search') }}" aria-label="{{ t('shares.search') }}"></div>
+  <select class="form-select w-auto" name="state" aria-label="{{ t('field.status') }}" data-autosubmit>
+    <option value="">{{ t('shares.all_states') }}</option>
+    {% for s in ('active', 'scheduled', 'expired', 'revoked', 'suspended', 'blocked') %}<option value="{{ s }}"{% if s == wanted %} selected{% endif %}>{{ t('shares.state.' ~ s) }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-outline-secondary">{{ t('action.search') }}</button>
+</form>
+<section class="panel p-0">
+  {% if rows %}{{ ui.share_table(rows, true) }}{% else %}<p class="empty">{{ t('shares.none_match') if query or wanted else t('shares.none') }}</p>{% endif %}
+</section>
+{{ ui.pager('shares.index', page_no, pages, {'state': wanted or none, 'q': query or none}) }}
+{% if my_presets %}
+<section class="panel p-0" aria-labelledby="presets-heading">
+  <div class="panel-head"><h2 id="presets-heading" class="panel-title mb-0">{{ t('presets.title') }}</h2></div>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th scope="col">{{ t('field.name') }}</th><th scope="col">{{ t('shares.who') }}</th><th scope="col">{{ t('shares.viewing') }}</th><th scope="col">{{ t('shares.expires') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
+    <tbody>{% for preset in my_presets %}{% set c = preset_config(preset) %}<tr>
+      <td class="fw-medium">{{ preset.name }}</td>
+      <td>{{ t('mode.' ~ c.mode) if c else '—' }}</td><td>{{ t('viewing.' ~ c.viewing_mode) if c else '—' }}</td><td>{{ t('expiry.' ~ c.expiry) if c else '—' }}</td>
+      <td class="actions">{{ ui.act_post('trash-2', t('presets.delete'), url_for('shares.delete_preset', preset_id=preset.id), t('presets.confirm_delete', name=preset.name), true) }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

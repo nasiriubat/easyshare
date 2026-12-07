@@ -1,0 +1,73 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('nav.profile') }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ t('nav.profile') }}</h1></div>
+
+{% if totp_required and not current_user.totp_enabled %}
+  <div class="alert alert-warning d-flex gap-2 align-items-start" role="alert">{{ icon('shield') }}<div>{{ t('profile.totp_required') }}</div></div>
+{% endif %}
+<div class="panel-grid">
+<section class="panel" aria-labelledby="details-heading">
+  <h2 id="details-heading" class="panel-title">{{ t('profile.details') }}</h2>
+  <form method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3">
+      <label class="form-label" for="email">{{ t('field.email') }}</label>
+      <input class="form-control" id="email" value="{{ current_user.email_display }}" disabled>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="name">{{ t('field.name') }}</label>
+      <input class="form-control" id="name" name="name" value="{{ current_user.name }}" maxlength="200" required>
+    </div>
+    <button class="btn btn-primary">{{ t('action.save') }}</button>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="password-heading">
+  <h2 id="password-heading" class="panel-title">{{ t('profile.password') }}</h2>
+  <form method="post" action="{{ url_for('admin.profile_password') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3">
+      <label class="form-label" for="current_password">{{ t('field.current_password') }}</label>
+      <input class="form-control" id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="password">{{ t('field.new_password') }}</label>
+      <input class="form-control" id="password" name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="pw-help">
+      <div class="form-text" id="pw-help">{{ t('password.hint') }}</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="password_confirm">{{ t('field.password_confirm') }}</label>
+      <input class="form-control" id="password_confirm" name="password_confirm" type="password" autocomplete="new-password" required>
+    </div>
+    <button class="btn btn-primary">{{ t('profile.change_password') }}</button>
+    <p class="form-text mt-2 mb-0">{{ t('profile.password_note') }}</p>
+  </form>
+</section>
+
+<section class="panel" id="two-factor" aria-labelledby="totp-heading">
+  <h2 id="totp-heading" class="panel-title">{{ t('profile.two_factor') }}
+    {% if current_user.totp_enabled %}<span class="badge badge-status badge-status-active ms-2">{{ t('users.on') }}</span>{% else %}<span class="badge badge-status badge-status-pending ms-2">{{ t('users.off') }}</span>{% endif %}
+  </h2>
+  <p class="text-secondary">{{ t('profile.two_factor_help') }}</p>
+  <form method="post" action="{{ url_for('admin.profile_totp') }}" novalidate{% if current_user.totp_enabled %} data-confirm="{{ t('totp.confirm_disable') }}"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="{{ 'disable' if current_user.totp_enabled else 'start' }}">
+    <div class="mb-3">
+      <label class="form-label" for="totp_password">{{ t('field.current_password') }}</label>
+      <input class="form-control" id="totp_password" name="current_password" type="password" autocomplete="current-password" required>
+    </div>
+    {% if current_user.totp_enabled %}
+      <div class="mb-3">
+        <label class="form-label" for="totp_code">{{ t('totp.code') }}</label>
+        <input class="form-control code-input" id="totp_code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required aria-describedby="totp-off-help">
+        <div class="form-text" id="totp-off-help">{{ t('totp.disable_help') }}</div>
+      </div>
+      <button class="btn btn-outline-danger">{{ t('totp.disable') }}</button>
+    {% else %}
+      <button class="btn btn-primary">{{ t('totp.enable') }}</button>
+    {% endif %}
+  </form>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('users.transfer') }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('admin.user_list') }}">{{ icon('arrow-left') }}{{ t('nav.users') }}</a>
+<div class="page-head"><h1>{{ t('users.transfer_title', name=target.name) }}</h1></div>
+<section class="panel">
+  {{ ui.error_summary(error) }}
+  <div class="alert alert-warning d-flex gap-2 align-items-start" role="note">{{ icon('triangle-alert') }}<div>{{ t('users.transfer_warning', name=target.name, email=target.email_display) }}</div></div>
+  <form method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div><label class="form-label" for="current_password">{{ t('field.current_password') }}</label>
+        <input class="form-control" id="current_password" name="current_password" type="password" autocomplete="current-password" required autofocus></div>
+      {% if current_user.totp_enabled %}
+      <div><label class="form-label" for="code">{{ t('totp.code') }}</label>
+        <input class="form-control code-input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>
+      {% endif %}
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-danger">{{ t('users.transfer_confirm') }}</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('admin.user_list') }}">{{ t('action.cancel') }}</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+{% block title %}{{ artifact.name }}{% endblock %}
+{% block body_class %}viewer{% endblock %}
+{% block body %}
+<header class="viewer-bar">
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('files.detail', artifact_id=artifact.id) }}" aria-label="{{ t('viewer.back') }}">{{ icon('arrow-left') }}<span class="d-none d-sm-inline">{{ t('viewer.back') }}</span></a>
+  <div class="viewer-title text-truncate">{{ artifact.name }} <span class="text-secondary">v{{ version.number }}</span></div>
+  <span class="badge badge-soft d-none d-sm-inline-flex">{{ icon('eye', 'icon-sm') }} {{ t('viewer.private_preview') }}</span>
+  {% if frame_url %}<button class="btn btn-outline-secondary btn-sm" type="button" data-viewer-fullscreen hidden aria-label="{{ t('viewer.fullscreen') }}">{{ icon('maximize') }}<span class="d-none d-md-inline">{{ t('viewer.fullscreen') }}</span></button>{% endif %}
+</header>
+<main id="main" class="viewer-stage{% if artifact.kind == 'image' %} viewer-stage-framed{% endif %}" tabindex="-1" data-viewer-stage>
+  {% if frame_url %}
+    {# allow-scripts only: the content runs in an opaque origin with no access to this page. #}
+    <iframe class="viewer-frame" src="{{ frame_url }}" sandbox="allow-scripts" referrerpolicy="no-referrer"
+            title="{{ t('viewer.frame_title', name=artifact.name) }}"
+            data-renew-url="{{ url_for('files.renew_lease', artifact_id=artifact.id, lease_id=lease.id) }}"
+            data-csrf="{{ csrf_token() }}"></iframe>
+    <button class="btn viewer-exit-focus" type="button" data-viewer-exit hidden>{{ icon('x') }}{{ t('viewer.exit_focus') }}</button>
+    <div class="viewer-expired" hidden role="alert" tabindex="-1">
+      <p>{{ t('viewer.expired') }}</p>
+      <a class="btn btn-primary" href="{{ request.full_path }}">{{ t('viewer.reload') }}</a>
+    </div>
+  {% else %}
+    <div class="viewer-unavailable">
+      {{ icon('file', 'dropzone-icon') }}
+      <p>{{ t('viewer.preparing') if version.preview_state == 'pending' else t('viewer.preview_failed') if version.preview_state == 'failed' else t('viewer.unavailable') }}</p>
+      <a class="btn btn-primary" href="{{ url_for('files.download', artifact_id=artifact.id, version=version.id) }}">{{ icon('download') }}{{ t('files.download') }}</a>
+    </div>
+  {% endif %}
+</main>
+<script src="{{ url_for('static', filename='js/viewer.js') }}"></script>
+{% endblock %}

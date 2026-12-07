@@ -1,0 +1,31 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('files.paste') }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('files.index') }}">{{ icon('arrow-left') }}{{ t('nav.files') }}</a>
+<div class="page-head"><h1>{{ t('files.paste') }}</h1></div>
+<section class="panel">
+  {{ ui.error_summary(error) }}
+  <form method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3">
+      <label class="form-label" for="name">{{ t('field.name') }}</label>
+      <input class="form-control" id="name" name="name" value="{{ form.name }}" maxlength="200" required autofocus>
+    </div>
+    <div class="form-grid">
+      <div><label class="form-label" for="folder_id">{{ t('files.folder') }}</label>
+        <select class="form-select" id="folder_id" name="folder_id">
+          <option value="">{{ t('files.no_folder') }}</option>
+          {% for folder, level in folder_tree %}<option value="{{ folder.id }}"{% if folder.id == chosen_folder %} selected{% endif %}>{{ '— ' * level }}{{ folder.name }}</option>{% endfor %}
+        </select></div>
+      <div><label class="form-label" for="tags">{{ t('tags.title') }}</label>
+        <input class="form-control" id="tags" name="tags" placeholder="{{ t('tags.placeholder') }}"></div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="html">{{ t('paste.html') }}</label>
+      <textarea class="form-control font-monospace code-area" id="html" name="html" rows="16" spellcheck="false" required>{{ form.html }}</textarea>
+    </div>
+    <div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('lock') }}<div>{{ t('upload.private_notice') }}</div></div>
+    <button class="btn btn-primary">{{ t('paste.submit') }}</button>
+  </form>
+</section>
+{% endblock %}

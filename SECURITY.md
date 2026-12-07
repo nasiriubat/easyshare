@@ -1,0 +1,87 @@
+# Security
+
+## Reporting a problem
+
+Please do not open a public issue for a vulnerability. Use the private
+["Report a vulnerability" form](https://github.com/nasiriubat/easyshare/security/advisories/new) on GitHub. You
+will get an answer within a week. Only the latest release is supported.
+
+## What Easy Share protects
+
+- **Files are private until shared.** Uploaded bytes are stored under random names in a
+  private directory and are never reachable by a guessable URL.
+- **Uploaded HTML cannot attack the application.** It is served only from a second
+  origin, in a frame with `sandbox="allow-scripts"` and a Content Security Policy that
+  also carries `sandbox`, so the page runs in an opaque origin even if its URL is opened
+  directly. It has no access to the application's pages, cookies or storage, and cannot
+  make network requests, open popups, submit forms or navigate the top window.
+- **Access is checked on every request.** Content is reached through a short-lived lease
+  that is re-authorized each time. Revoking a link or a recipient, changing a PIN or
+  address, pausing or trashing a file ends access on the next request.
+- **Nothing is public by accident.** Public links need an explicit confirmation in the
+  browser, and both a flag and a dedicated scope in the API. So does every other step that
+  would expose a file publicly: publishing a new version into a public link, moving a file
+  into a publicly shared folder, lifting a file's "never public" mark there, or changing a
+  public link. A file restored from the trash comes back private and outside any folder.
+- **The gate reveals nothing.** Before sign-in a link shows no file name, type or
+  recipient list, and every unavailable link looks the same.
+- **Credentials are stored as hashes.** Passwords and PINs use Argon2id; tokens, sessions
+  and emailed codes are stored as digests. PINs and API tokens are shown once.
+- **Guessing is rate limited** for sign-in, two-factor codes, PINs and emailed codes.
+- **Secrets at rest are encrypted.** Two-factor secrets and a mail password entered in
+  Settings are encrypted with a key that lives only in `.env`, so a copy of the database
+  alone does not reveal them. Only the owner can change mail settings, and the mail server
+  may not be a loopback or link-local address.
+- **Word documents are converted in isolation.** LibreOffice runs in its own container
+  with no network and no access to the database or stored files. Its output is checked
+  and then displayed by the sandboxed PDF viewer like any other untrusted PDF.
+- **Text and branding edited in the browser cannot inject code.** Translations are always
+  escaped and may only use the placeholders of the original text; the logo is re-encoded
+  to a plain PNG; colours are validated and served from a stylesheet.
+
+## What it does not protect against
+
+- **The server operator.** Whoever controls the server can read everything. Files are not
+  end-to-end encrypted; use an encrypted disk if the hosting requires it.
+- **An authorized recipient.** Anyone who can view a file can copy, screenshot or forward
+  its content. "View only" removes the download button; it is not copy protection.
+- **Identity beyond the mailbox.** An emailed code proves access to that mailbox. A PIN
+  proves knowledge of the PIN. A personal PIN is attributed to a name you typed, and is
+  labelled "not verified" in the activity log.
+- **A lease in the wrong hands.** A content lease is a bearer value in a URL, valid for
+  five minutes unless renewed. Easy Share keeps it out of logs and referrers, but someone
+  who obtains it can fetch that one version until it expires.
+- **Every leak from hostile HTML.** The sandbox blocks the known channels in current
+  browsers, but a page you upload is code you chose to run for your recipients. Only
+  upload HTML you trust, and prefer PDF or images for the most sensitive material.
+- **Denial of service.** Rate limits can be used to slow a specific recipient's sign-in
+  for a while. There is no protection against traffic floods; put a proxy in front if
+  you need that.
+
+## Known limits of this release
+
+- No professional security audit. Three independent code reviews have been done (the
+  core, then two rounds of later features) and their findings fixed, with one exception
+  listed next; an automated suite covers authorization, the gate, upload handling and
+  isolation headers. The isolation was verified in Chromium, Firefox and WebKit with
+  `tests/browser/isolation_check.py`.
+- On an install without Docker both services run as one system user, so the service that
+  hands out uploaded files can read the same database and keys as the application. The
+  Docker setup runs them as separate containers.
+- Rate limits count attempts in the database; under many simultaneous requests a limit
+  can be exceeded by a few attempts before it takes hold.
+- Asking for an email code gives the same answer for listed and unlisted addresses, but a
+  listed address causes slightly more work on the server. Whether that difference can be
+  measured from outside has not been ruled out.
+- Email delivery was tested against a fake sender, not a range of real mail servers.
+- Activity entries are append-only through the application but not tamper-proof against
+  the server operator.
+
+## Operating it safely
+
+- Use two different host names for the application and for content. Easy Share refuses to
+  start otherwise.
+- Keep `EASYSHARE_DEV=0` on a server.
+- Back up the secret keys separately from the data.
+- Turn on two-factor sign-in for every administrator.
+- Set `EASYSHARE_ALLOW_PUBLIC=0` if public links are never appropriate for you.

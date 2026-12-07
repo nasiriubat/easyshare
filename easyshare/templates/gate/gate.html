@@ -1,0 +1,49 @@
+{% extends "auth/base.html" %}
+{% block title %}{{ t('gate.title') }}{% endblock %}
+{% block content %}
+<h1 class="gate-title">{{ t('gate.title') }}</h1>
+{% if simulation %}
+  <div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('eye') }}<div>{{ t('simulation.gate') }}
+    <a href="{{ url_for('shares.preview_as_recipient', share_id=share_id, step='gate' if next_step != 'viewer' else 'viewer', gate=next_step if next_step != 'viewer' else none) }}">{{ t('simulation.next') }}</a> ·
+    <a href="{{ url_for('shares.detail', share_id=share_id) }}">{{ t('simulation.close') }}</a></div></div>
+{% endif %}
+{{ ui.error_summary(error) }}
+{% if step == 'pin' %}
+  <p class="text-secondary">{{ t('gate.pin_prompt') }}</p>
+  <form method="post" action="{{ url_for('viewer.verify_pin', slug=slug) }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-4">
+      <label class="form-label" for="pin">{{ t('gate.pin') }}</label>
+      <input class="form-control code-input" id="pin" name="pin" inputmode="numeric" autocomplete="off" maxlength="16" required autofocus>
+    </div>
+    <button class="btn btn-primary w-100"{% if simulation %} disabled{% endif %}>{{ t('gate.continue') }}</button>
+  </form>
+{% elif step == 'code' %}
+  <p class="text-secondary">{{ t('gate.code_prompt') }}</p>
+  <form method="post" action="{{ url_for('viewer.verify_code', slug=slug) }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-4">
+      <label class="form-label" for="code">{{ t('gate.code') }}</label>
+      <input class="form-control code-input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required autofocus aria-describedby="code-help">
+      <div class="form-text" id="code-help">{{ t('gate.code_help') }}</div>
+    </div>
+    <button class="btn btn-primary w-100"{% if simulation %} disabled{% endif %}>{{ t('gate.continue') }}</button>
+  </form>
+  <form method="post" action="{{ url_for('viewer.leave', slug=slug) }}" class="gate-help">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-link p-0"{% if simulation %} disabled{% endif %}>{{ t('gate.other_email') }}</button>
+  </form>
+{% elif not mail_available %}
+  <p class="text-secondary mb-0">{{ t('gate.mail_off') }}</p>
+{% else %}
+  <p class="text-secondary">{{ t('gate.email_prompt') }}</p>
+  <form method="post" action="{{ url_for('viewer.request_code', slug=slug) }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-4">
+      <label class="form-label" for="email">{{ t('field.email') }}</label>
+      <input class="form-control" id="email" name="email" type="email" autocomplete="email" required autofocus>
+    </div>
+    <button class="btn btn-primary w-100"{% if simulation %} disabled{% endif %}>{{ t('gate.send_code') }}</button>
+  </form>
+{% endif %}
+{% endblock %}

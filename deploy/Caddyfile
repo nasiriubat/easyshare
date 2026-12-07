@@ -1,0 +1,20 @@
+# Two separate sites. Uploaded content is only ever served from the content domain.
+{$EASYSHARE_APP_URL} {
+	encode gzip
+	request_body {
+		max_size {$EASYSHARE_MAX_UPLOAD_MB}MB
+	}
+	reverse_proxy web:8000
+	log {
+		output discard
+	}
+}
+
+{$EASYSHARE_CONTENT_URL} {
+	encode gzip
+	reverse_proxy content:8001
+	# Lease tokens travel in the URL path, so this site keeps no access log.
+	log {
+		output discard
+	}
+}

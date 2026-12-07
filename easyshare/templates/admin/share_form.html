@@ -1,0 +1,123 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('shares.create') }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ back }}">{{ icon('arrow-left') }}{{ target.name }}</a>
+<div class="page-head"><h1>{{ t('shares.create_for', name=target.name) }}</h1></div>
+{% if my_presets %}
+<nav class="chips" aria-label="{{ t('presets.start_from') }}">
+  <span class="text-secondary align-self-center">{{ t('presets.start_from') }}</span>
+  {% for preset in my_presets %}<a class="chip{% if chosen_preset and chosen_preset.id == preset.id %} active{% endif %}" href="{{ request.path }}?preset={{ preset.id }}">{{ preset.name }}</a>{% endfor %}
+</nav>
+{% endif %}
+<section class="panel">
+  {{ ui.error_summary(error) }}
+  <form method="post" novalidate data-mode-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-4">
+      <label class="form-label" for="label">{{ t('shares.label') }}</label>
+      <input class="form-control" id="label" name="label" value="{{ form.label }}" maxlength="120" required autofocus aria-describedby="label-help">
+      <div class="form-text" id="label-help">{{ t('shares.label_help') }}</div>
+    </div>
+
+    <fieldset class="mb-4">
+      <legend class="form-label">{{ t('shares.who') }}</legend>
+      <div class="choice-list">
+        {% for value, name in (('pin', 'key-round'), ('email', 'mail'), ('email_pin', 'shield'), ('public', 'globe')) %}
+          {% set off = (value in ('email', 'email_pin') and not mail_enabled) or (value == 'public' and not public_allowed) %}
+          <label class="choice{% if off %} disabled{% endif %}">
+            <input type="radio" name="mode" value="{{ value }}"{% if form.mode == value and not off %} checked{% endif %}{% if off %} disabled{% endif %}>
+            {{ icon(name) }}
+            <span><span class="fw-medium">{{ t('mode.' ~ value) }}</span><span class="choice-help">{{ t('mode.' ~ value ~ '.help') }}{% if off %} <strong>{{ t('mode.off.public' if value == 'public' else 'mode.off.mail') }}</strong>{% endif %}</span></span>
+          </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <div class="mb-4 alert alert-warning" data-show-for="public">
+      <div class="d-flex gap-2 align-items-start">{{ icon('triangle-alert') }}<div>
+        <strong>{{ t('shares.public_warning_title') }}</strong> {{ t('shares.public_warning') }}
+        <div class="form-check mt-2">
+          <input class="form-check-input" type="checkbox" id="confirm_public" name="confirm_public" value="1">
+          <label class="form-check-label" for="confirm_public">{{ t('shares.public_confirm') }}</label>
+        </div>
+      </div></div>
+    </div>
+
+    <fieldset class="mb-4" data-show-for="pin email_pin">
+      <legend class="form-label">{{ t('shares.pin_type') }}</legend>
+      {% for value in ('shared', 'individual') %}
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="pin_strategy" id="pin_{{ value }}" value="{{ value }}"{% if form.pin_strategy == value %} checked{% endif %}>
+          <label class="form-check-label" for="pin_{{ value }}">{{ t('pin.' ~ value) }} <span class="text-secondary">— {{ t('pin.' ~ value ~ '.help') }}</span></label>
+        </div>
+      {% endfor %}
+    </fieldset>
+
+    <div class="mb-4" data-show-for="pin email email_pin">
+      <label class="form-label" for="recipients">{{ t('shares.recipients') }}</label>
+      <textarea class="form-control" id="recipients" name="recipients" rows="4" aria-describedby="recipients-help" placeholder="anna@example.com&#10;ben@example.com">{{ form.recipients }}</textarea>
+      <div class="form-text" id="recipients-help">{{ t('shares.recipients_help') }}</div>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-sm-6">
+        <label class="form-label" for="viewing_mode">{{ t('shares.viewing') }}</label>
+        <select class="form-select" id="viewing_mode" name="viewing_mode">
+          {% for value in ('preview', 'preview_download', 'download') %}<option value="{{ value }}"{% if form.viewing_mode == value %} selected{% endif %}>{{ t('viewing.' ~ value) }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="expiry">{{ t('shares.expires') }}</label>
+        <select class="form-select" id="expiry" name="expiry">
+          {% for value in ('1', '7', '30', '90', 'custom', 'never') %}<option value="{{ value }}"{% if form.expiry == value %} selected{% endif %}>{{ t('expiry.' ~ value) }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <details class="advanced mb-4"{% if form.slug or form.starts_on or form.expiry == 'custom' or form.version_policy == 'latest' %} open{% endif %}>
+      <summary>{{ t('shares.advanced') }}</summary>
+      <div class="row g-3 mt-1">
+        <div class="col-sm-6">
+          <label class="form-label" for="expires_on">{{ t('shares.expires_on') }}</label>
+          <input class="form-control" type="date" id="expires_on" name="expires_on" value="{{ form.expires_on }}" aria-describedby="expires-help">
+          <div class="form-text" id="expires-help">{{ t('shares.expires_on_help') }}</div>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="starts_on">{{ t('shares.starts_on') }}</label>
+          <input class="form-control" type="datetime-local" id="starts_on" name="starts_on" value="{{ form.starts_on }}" aria-describedby="starts-help">
+          <div class="form-text" id="starts-help">{{ t('shares.starts_on_help') }}</div>
+        </div>
+        {% if not is_folder %}
+        <div class="col-12">
+          <label class="form-label" for="version_policy">{{ t('shares.version_policy') }}</label>
+          <select class="form-select" id="version_policy" name="version_policy">
+            {% for value in ('fixed', 'latest') %}<option value="{{ value }}"{% if form.version_policy == value %} selected{% endif %}>{{ t('version_policy.' ~ value) }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="col-12">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="watermark" name="watermark" value="1"{% if form.watermark %} checked{% endif %}>
+            <label class="form-check-label" for="watermark">{{ t('shares.watermark') }} <span class="text-secondary">— {{ t('shares.watermark_help') }}</span></label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="notify_first" name="notify_first" value="1"{% if form.notify_first %} checked{% endif %}{% if not mail_enabled %} disabled{% endif %}>
+            <label class="form-check-label" for="notify_first">{{ t('shares.notify_first') }}{% if not mail_enabled %} <span class="text-secondary">— {{ t('mode.off.mail') }}</span>{% endif %}</label>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="slug">{{ t('shares.slug') }}</label>
+          <input class="form-control font-monospace" id="slug" name="slug" value="{{ form.slug }}" maxlength="62" aria-describedby="slug-help">
+          <div class="form-text" id="slug-help">{{ t('shares.slug_help') }}</div>
+        </div>
+      </div>
+    </details>
+
+    {% if is_folder %}<div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('folder') }}<div>{{ t('shares.folder_note') }}</div></div>{% endif %}
+    <div class="d-flex gap-2">
+      <button class="btn btn-primary">{{ icon('link') }}{{ t('shares.create') }}</button>
+      <a class="btn btn-outline-secondary" href="{{ back }}">{{ t('action.cancel') }}</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

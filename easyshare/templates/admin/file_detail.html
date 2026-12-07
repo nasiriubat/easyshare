@@ -1,0 +1,201 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ artifact.name }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('files.index') }}">{{ icon('arrow-left') }}{{ t('nav.files') }}</a>
+<div class="page-head">
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <h1>{{ artifact.name }}</h1>{{ ui.publish_badge(artifact) }}
+    {{ ui.exposure_badge(exposure.level, exposure.scheduled_public) }}
+    {% if artifact.suspended_at %}<span class="badge badge-status badge-status-suspended">{{ t('shares.state.suspended') }}</span>{% endif %}
+  </div>
+  <div class="form-actions">
+    {% if latest.preview_state == 'ready' %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('files.preview', artifact_id=artifact.id, version=latest.id) }}">{{ icon('eye') }}{{ t('files.preview') }}</a>
+    {% endif %}
+    <form method="post" action="{{ url_for('manage.favorite', artifact_id=artifact.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-secondary btn-square star{% if is_favorite %} on{% endif %}" aria-pressed="{{ 'true' if is_favorite else 'false' }}" aria-label="{{ t('files.favorite_toggle', name=artifact.name) }}">{{ icon('star') }}</button>
+    </form>
+    <a class="btn btn-outline-secondary" href="{{ url_for('manage.activity', file=artifact.id) }}">{{ icon('activity') }}{{ t('nav.activity') }}</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('files.download', artifact_id=artifact.id, version=latest.id) }}">{{ icon('download') }}{{ t('files.download') }}</a>
+  </div>
+</div>
+
+{% if not current %}
+  <div class="alert alert-info d-flex gap-2 align-items-start" role="status">{{ icon('info') }}<div>{{ t('files.draft_notice') }}</div></div>
+{% endif %}
+
+{% if warnings %}
+<section class="panel" aria-labelledby="compat-heading">
+  <h2 id="compat-heading" class="panel-title">{{ t('compat.title') }}</h2>
+  <p class="text-secondary">{{ t('compat.intro') }}</p>
+  <ul class="mb-0">{% for code in warnings %}<li>{{ t('compat.' ~ code) }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{# Sections are tabs so the page stays short. The last tab used is remembered per file. #}
+<ul class="nav page-tabs" role="tablist" data-tabs>
+  <li role="presentation"><button class="active" id="tab-overview" data-bs-toggle="tab" data-bs-target="#pane-overview" type="button" role="tab" aria-controls="pane-overview" aria-selected="true">{{ icon('eye') }}{{ t('files.tab_overview') }}</button></li>
+  <li role="presentation"><button id="tab-links" data-bs-toggle="tab" data-bs-target="#pane-links" type="button" role="tab" aria-controls="pane-links" aria-selected="false">{{ icon('link') }}{{ t('nav.shares') }}{% if links or folder_links %}<span class="tab-count">{{ links|length + folder_links|length }}</span>{% endif %}</button></li>
+  <li role="presentation"><button id="tab-versions" data-bs-toggle="tab" data-bs-target="#pane-versions" type="button" role="tab" aria-controls="pane-versions" aria-selected="false">{{ icon('clock') }}{{ t('files.versions') }}<span class="tab-count">{{ artifact.versions|length }}</span></button></li>
+  <li role="presentation"><button id="tab-settings" data-bs-toggle="tab" data-bs-target="#pane-settings" type="button" role="tab" aria-controls="pane-settings" aria-selected="false">{{ icon('settings') }}{{ t('files.settings') }}</button></li>
+</ul>
+<div class="tab-content">
+<div class="tab-pane show active" id="pane-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+<div class="panel-grid panel-grid-preview">
+<section class="panel p-0 preview-panel" aria-labelledby="preview-heading">
+  <div class="panel-head d-flex align-items-center justify-content-between gap-2">
+    <h2 id="preview-heading" class="panel-title mb-0">{{ t('files.preview') }} <span class="text-secondary fw-normal ms-1">v{{ latest.number }}{% if latest.id != artifact.current_version_id %} · {{ t('files.draft') }}{% endif %}</span></h2>
+    {% if frame_url %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('files.preview', artifact_id=artifact.id, version=latest.id) }}">{{ icon('maximize') }}{{ t('files.preview_open') }}</a>{% endif %}
+  </div>
+  <div class="preview-box preview-box-{{ artifact.kind }}">
+    {% if frame_url %}
+      {# allow-scripts only: the content runs in an opaque origin with no access to this page. #}
+      <iframe class="preview-frame" src="{{ frame_url }}" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy"
+              title="{{ t('viewer.frame_title', name=artifact.name) }}"
+              data-renew-url="{{ url_for('files.renew_lease', artifact_id=artifact.id, lease_id=lease.id) }}"
+              data-csrf="{{ csrf_token() }}"></iframe>
+      <div class="viewer-expired" hidden role="status" tabindex="-1">
+        <p>{{ t('files.preview_paused') }}</p>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('files.detail', artifact_id=artifact.id) }}">{{ t('viewer.reload') }}</a>
+      </div>
+    {% else %}
+      <div class="preview-none">
+        {{ icon(kind_icon(artifact.kind, 'file'), 'dropzone-icon') }}
+        <p class="mb-0">{{ t('viewer.preparing') if latest.preview_state == 'pending' else t('viewer.preview_failed') if latest.preview_state == 'failed' else t('viewer.unavailable') }}</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+<div class="panel-stack">
+<section class="panel" aria-labelledby="details-heading">
+  <h2 id="details-heading" class="panel-title">{{ t('files.details') }}</h2>
+  <dl class="meta">
+    <dt>{{ t('files.type') }}</dt><dd>{{ t('kind.' ~ artifact.kind) }}</dd>
+    <dt>{{ t('files.owner') }}</dt><dd>{{ artifact.owner.name }}</dd>
+    <dt>{{ t('files.created') }}</dt><dd>{{ artifact.created_at|dt }}</dd>
+    {% if artifact.description %}<dt>{{ t('field.description') }}</dt><dd>{{ artifact.description }}</dd>{% endif %}
+  </dl>
+</section>
+<section class="panel" aria-labelledby="replace-heading">
+  <h2 id="replace-heading" class="panel-title">{{ t('files.new_version') }}</h2>
+  <p class="text-secondary">{{ t('files.new_version_help') }}</p>
+  <form method="post" action="{{ url_for('files.add_version', artifact_id=artifact.id) }}" enctype="multipart/form-data" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="form-label" for="file">{{ t('files.choose_file') }}</label>
+    <div class="form-actions">
+      <input class="form-control file-input" id="file" name="file" type="file" required>
+      <button class="btn btn-outline-secondary text-nowrap">{{ icon('upload') }}{{ t('files.upload_draft') }}</button>
+    </div>
+  </form>
+</section>
+</div>
+</div>
+</div>
+<div class="tab-pane" id="pane-links" role="tabpanel" aria-labelledby="tab-links" tabindex="0">
+<section class="panel p-0" aria-labelledby="links-heading">
+  <div class="panel-head d-flex align-items-center justify-content-between gap-2">
+    <h2 id="links-heading" class="panel-title mb-0">{{ t('nav.shares') }}</h2>
+    {% if current %}<a class="btn btn-primary btn-sm" href="{{ url_for('shares.new_for_file', artifact_id=artifact.id) }}">{{ icon('link') }}{{ t('shares.create') }}</a>{% endif %}
+  </div>
+  {% if links %}{{ ui.share_table(links, false) }}
+  {% else %}<p class="empty">{{ t('shares.none_for_file') if current else t('files.draft_notice') }}</p>{% endif %}
+  {% if folder_links %}
+    <div class="panel-head border-top"><h3 class="panel-title mb-0 h6">{{ icon('folder', 'me-2') }}{{ t('shares.via_folder') }}</h3></div>
+    {{ ui.share_table(folder_links, false) }}
+  {% endif %}
+</section>
+</div>
+<div class="tab-pane" id="pane-versions" role="tabpanel" aria-labelledby="tab-versions" tabindex="0">
+<section class="panel p-0" aria-labelledby="versions-heading">
+  <div class="panel-head">
+    <h2 id="versions-heading" class="panel-title mb-0">{{ t('files.versions') }}</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr>
+        <th scope="col">{{ t('files.version') }}</th><th scope="col">{{ t('files.state') }}</th>
+        <th scope="col">{{ t('files.size') }}</th><th scope="col">{{ t('files.uploaded') }}</th>
+        <th scope="col">{{ t('files.checksum') }}</th><th scope="col"><span class="visually-hidden">{{ t('action.actions') }}</span></th>
+      </tr></thead>
+      <tbody>
+      {% for v in artifact.versions %}
+        <tr>
+          <td class="fw-medium">v{{ v.number }}<div class="text-secondary small fw-normal">{{ v.original_name }}</div></td>
+          <td>
+            {% if v.id == artifact.current_version_id %}<span class="badge badge-status badge-status-active">{{ t('files.current') }}</span>
+            {% elif v.state == 'published' %}<span class="badge badge-soft">{{ t('files.previous') }}</span>
+            {% else %}<span class="badge badge-status badge-status-pending">{{ t('files.draft') }}</span>{% endif %}
+          </td>
+          <td class="text-nowrap">{{ v.size_bytes|filesize }}</td>
+          <td class="text-nowrap text-secondary">{{ v.created_at|dt }}<div class="small">{{ v.uploader.name }}</div></td>
+          <td><code title="{{ v.sha256 }}">{{ v.sha256[:12] }}</code></td>
+          <td class="text-end text-nowrap">
+            {% if v.preview_state == 'ready' %}<a class="btn btn-ghost" href="{{ url_for('files.preview', artifact_id=artifact.id, version=v.id) }}" aria-label="{{ t('files.preview_version', number=v.number) }}">{{ icon('eye') }}</a>{% endif %}
+            {% if v.id != artifact.current_version_id %}
+            <form class="d-inline" method="post" action="{{ url_for('files.publish', artifact_id=artifact.id, version_id=v.id) }}" data-confirm="{{ t('files.confirm_publish_public', number=v.number, links=public_impact|join(', ')) if public_impact else t('files.confirm_publish', number=v.number) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              {% if public_impact %}<input type="hidden" name="confirm_public" value="1">{% endif %}
+              <button class="btn btn-outline-secondary btn-sm">{{ t('files.rollback') if v.state == 'published' else t('files.publish') }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+</div>
+<div class="tab-pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0">
+<section class="panel" aria-labelledby="settings-heading">
+  <h2 id="settings-heading" class="panel-title">{{ t('files.settings') }}</h2>
+  <div class="action-list">
+    <div>
+      <div><div class="fw-medium">{{ t('tags.title') }}</div><div class="text-secondary small">{{ t('tags.help') }}</div></div>
+      <form class="form-actions inline-form" method="post" action="{{ url_for('manage.set_tags', artifact_id=artifact.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input class="form-control tag-input" name="tags" value="{{ artifact.tags|map(attribute='name')|join(', ') }}" aria-label="{{ t('tags.title') }}" placeholder="{{ t('tags.placeholder') }}">
+        <button class="btn btn-outline-secondary">{{ t('action.save') }}</button>
+      </form>
+    </div>
+    <div>
+      <div><div class="fw-medium">{{ t('files.folder') }}</div><div class="text-secondary small">{{ t('files.folder_help') }}</div></div>
+      <form class="form-actions" method="post" action="{{ url_for('shares.move', artifact_id=artifact.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <select class="form-select w-auto" name="folder_id" aria-label="{{ t('files.folder') }}">
+          <option value="">{{ t('files.no_folder') }}</option>
+          {% for f, level in my_folders %}<option value="{{ f.id }}"{% if f.id == artifact.folder_id %} selected{% endif %}>{{ '— ' * level }}{{ f.name }}</option>{% endfor %}
+        </select>
+        <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="move_public" name="confirm_public" value="1"><label class="form-check-label small" for="move_public">{{ t('files.move_public_ok') }}</label></div>
+        <button class="btn btn-outline-secondary">{{ t('files.move') }}</button>
+      </form>
+    </div>
+    <div>
+      <div><div class="fw-medium">{{ t('files.restricted') }}{% if artifact.restricted_public %} <span class="badge badge-status badge-status-active">{{ t('users.on') }}</span>{% endif %}</div><div class="text-secondary small">{{ t('files.restricted_help') }}</div></div>
+      <form method="post" action="{{ url_for('shares.exposure_action', artifact_id=artifact.id, action='unrestrict' if artifact.restricted_public else 'restrict') }}"{% if not artifact.restricted_public %} data-confirm="{{ t('files.confirm_restrict') }}"{% elif unrestrict_impact %} data-confirm="{{ t('files.confirm_unrestrict_public', links=unrestrict_impact|join(', ')) }}"{% endif %}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if unrestrict_impact %}<input type="hidden" name="confirm_public" value="1">{% endif %}
+        <button class="btn btn-outline-secondary text-nowrap">{{ t('files.unrestrict') if artifact.restricted_public else t('files.restrict') }}</button>
+      </form>
+    </div>
+    <div>
+      <div><div class="fw-medium">{{ t('files.suspend') }}</div><div class="text-secondary small">{{ t('files.suspend_help') }}</div></div>
+      <form method="post" action="{{ url_for('shares.exposure_action', artifact_id=artifact.id, action='resume' if artifact.suspended_at else 'suspend') }}"{% if not artifact.suspended_at %} data-confirm="{{ t('files.confirm_suspend') }}"{% endif %}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn {{ 'btn-outline-secondary' if artifact.suspended_at else 'btn-outline-danger' }} text-nowrap">{{ t('files.resume') if artifact.suspended_at else t('files.suspend_action') }}</button>
+      </form>
+    </div>
+    <div>
+      <div><div class="fw-medium">{{ t('trash.move') }}</div><div class="text-secondary small">{{ t('trash.move_help') }}</div></div>
+      <form method="post" action="{{ url_for('manage.trash_file', artifact_id=artifact.id) }}" data-confirm="{{ t('trash.confirm_move', name=artifact.name) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-outline-danger text-nowrap">{{ icon('trash-2') }}{{ t('trash.move') }}</button>
+      </form>
+    </div>
+  </div>
+</section>
+</div>
+</div>
+{% if frame_url %}<script src="{{ url_for('static', filename='js/viewer.js') }}"></script>{% endif %}
+{% endblock %}

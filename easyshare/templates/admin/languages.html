@@ -1,0 +1,33 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('nav.languages') }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ t('nav.languages') }}</h1></div>
+<div class="panel-grid">
+<section class="panel p-0" aria-labelledby="list-heading">
+  <div class="panel-head"><h2 id="list-heading" class="panel-title mb-0">{{ t('languages.available') }}</h2></div>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th scope="col">{{ t('languages.language') }}</th><th scope="col">{{ t('languages.translated') }}</th><th scope="col">{{ t('languages.edited') }}</th></tr></thead>
+    <tbody>{% for row in rows %}<tr>
+      <td><a class="file-link" href="{{ url_for('settings.language', code=row.code) }}">{{ icon('languages') }}<span lang="{{ row.code }}">{{ row.name }}</span></a> <code>{{ row.code }}</code>{% if not row.bundled %} <span class="badge badge-soft">{{ t('languages.custom') }}</span>{% endif %}</td>
+      <td class="text-nowrap">{{ row.done[0] }} / {{ row.done[1] }}{% if row.done[0] < row.done[1] %} <span class="badge badge-status badge-status-pending">{{ t('languages.incomplete') }}</span>{% endif %}</td>
+      <td>{{ row.edited or '—' }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel" aria-labelledby="add-heading">
+  <h2 id="add-heading" class="panel-title">{{ t('languages.add') }}</h2>
+  <form method="post" action="{{ url_for('settings.language_add') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div><label class="form-label" for="code">{{ t('languages.code') }}</label>
+        <input class="form-control font-monospace" id="code" name="code" maxlength="12" required placeholder="sv" aria-describedby="code-help">
+        <div class="form-text" id="code-help">{{ t('languages.code_help') }}</div></div>
+      <div><label class="form-label" for="name">{{ t('languages.name') }}</label>
+        <input class="form-control" id="name" name="name" maxlength="60" required placeholder="Svenska"></div>
+    </div>
+    <button class="btn btn-primary">{{ icon('plus') }}{{ t('languages.add') }}</button>
+  </form>
+  <p class="form-text mt-3 mb-0">{{ t('languages.note') }}</p>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,137 @@
+{% macro flashes() %}
+  {# Shown as toasts in the top-right corner. Without JavaScript they simply stay visible. #}
+  <div class="toast-stack" aria-live="polite" aria-atomic="false">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    {% set kind = category if category in ('success', 'danger', 'warning', 'info') else 'info' %}
+    <div class="toast-note toast-{{ kind }}" role="{{ 'alert' if kind == 'danger' else 'status' }}" data-toast{% if kind == 'success' %} data-autohide{% endif %}>
+      {{ icon('check' if kind == 'success' else 'triangle-alert' if kind in ('danger', 'warning') else 'info') }}
+      <div class="toast-text">{{ message }}</div>
+      <button type="button" class="btn-close" data-toast-close aria-label="{{ t('action.close') }}"></button>
+    </div>
+  {% endfor %}
+  </div>
+{% endmacro %}
+
+{% macro error_summary(error) %}
+  {% if error %}
+    <div class="alert alert-danger d-flex gap-2 align-items-start" role="alert" tabindex="-1" data-autofocus>
+      {{ icon('triangle-alert') }}<div>{{ error }}</div>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro prefs_menu(next_path) %}
+  <div class="dropdown">
+    <button class="btn btn-ghost" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ t('nav.language') }}: {{ locale|upper }}">
+      {{ icon('languages') }}<span class="d-none d-sm-inline">{{ locale|upper }}</span>
+    </button>
+    <form class="dropdown-menu dropdown-menu-end" method="post" action="{{ url_for('auth.set_language') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next_path }}">
+      {% for code, label in locales %}
+        <button class="dropdown-item{% if code == locale %} active{% endif %}" name="locale" value="{{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="true"{% endif %}>{{ label }}</button>
+      {% endfor %}
+    </form>
+  </div>
+  <div class="dropdown">
+    <button class="btn btn-ghost" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ t('nav.theme') }}">
+      {{ icon('moon' if theme == 'dark' else 'sun' if theme == 'light' else 'monitor') }}
+    </button>
+    <form class="dropdown-menu dropdown-menu-end" method="post" action="{{ url_for('auth.set_theme') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next_path }}">
+      {% for value, name in (('system', 'monitor'), ('light', 'sun'), ('dark', 'moon')) %}
+        <button class="dropdown-item d-flex gap-2 align-items-center{% if value == theme %} active{% endif %}" name="theme" value="{{ value }}"{% if value == theme %} aria-current="true"{% endif %}>{{ icon(name) }}{{ t('theme.' ~ value) }}</button>
+      {% endfor %}
+    </form>
+  </div>
+{% endmacro %}
+
+{% macro role_badge(role) %}<span class="badge badge-soft">{{ t('role.' ~ role) }}</span>{% endmacro %}
+
+{% macro status_badge(status) %}
+  <span class="badge badge-status badge-status-{{ status }}">{{ t('status.' ~ status) }}</span>
+{% endmacro %}
+
+{% macro publish_badge(artifact) %}
+  {% if artifact.current_version_id %}<span class="badge badge-status badge-status-active">{{ t('files.published_badge') }}</span>
+  {% else %}<span class="badge badge-status badge-status-pending">{{ t('files.draft') }}</span>{% endif %}
+{% endmacro %}
+
+{% macro exposure_badge(level, scheduled_public=false) %}
+  <span class="badge badge-exposure badge-exposure-{{ level }}">{{ icon('globe' if level == 'public' else 'lock' if level == 'private' else 'shield', 'icon-sm') }}{{ t('exposure.' ~ level) }}</span>
+  {% if scheduled_public %}<span class="badge badge-exposure badge-exposure-public">{{ icon('clock', 'icon-sm') }}{{ t('exposure.scheduled_public') }}</span>{% endif %}
+{% endmacro %}
+
+{% macro share_state(state) %}
+  <span class="badge badge-status badge-status-{{ 'active' if state == 'active' else 'pending' if state == 'scheduled' else 'suspended' }}">{{ t('shares.state.' ~ state) }}</span>
+{% endmacro %}
+
+{% macro mode_badge(mode, pin_strategy=none) %}
+  <span class="badge badge-exposure badge-exposure-{{ 'public' if mode == 'public' else 'protected' }}">{{ icon('globe' if mode == 'public' else 'key-round' if mode == 'pin' else 'mail', 'icon-sm') }}{{ t('mode.pin_individual') if mode == 'pin' and pin_strategy == 'individual' else t('mode.' ~ mode) }}</span>
+{% endmacro %}
+
+{% macro share_table(rows, show_target) %}
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr>
+      <th scope="col">{{ t('shares.label') }}</th>{% if show_target %}<th scope="col">{{ t('shares.target_column') }}</th>{% endif %}
+      <th scope="col">{{ t('shares.who') }}</th><th scope="col">{{ t('field.status') }}</th>
+      <th scope="col">{{ t('shares.expires') }}</th><th scope="col">{{ t('shares.recipients') }}</th>
+      <th scope="col" class="text-end">{{ t('action.actions') }}</th>
+    </tr></thead>
+    <tbody>
+    {% for share, state in rows %}
+      <tr>
+        <td><a class="file-link" href="{{ url_for('shares.detail', share_id=share.id) }}">{{ icon('link') }}<span>{{ share.label }}</span></a></td>
+        {% if show_target %}<td>{{ icon('folder' if share.folder_id else 'file') }} {{ (share.artifact or share.folder).name }}</td>{% endif %}
+        <td>{{ mode_badge(share.mode, share.pin_strategy) }}</td>
+        <td>{{ share_state(state) }}</td>
+        <td class="text-nowrap text-secondary">{{ share.expires_at|dt if share.expires_at else t('expiry.never') }}</td>
+        <td>{{ share.recipients|length if share.mode != 'public' and share.recipients else '—' }}</td>
+        <td class="actions">
+          {{ act('pencil', t('shares.manage'), url_for('shares.detail', share_id=share.id)) }}
+          {% if state != 'revoked' %}
+            <button type="button" class="btn btn-icon" data-copy-text="{{ request.host_url.rstrip('/') }}/s/{{ share.slug }}" data-copied="{{ t('action.copied') }}" title="{{ t('shares.copy_link') }}" aria-label="{{ t('shares.copy_link') }}">{{ icon('copy') }}</button>
+            {{ act('qr-code', t('shares.qr'), url_for('manage.share_qr', share_id=share.id, fmt='png', download=1)) }}
+            {{ act('eye', t('simulation.open'), url_for('shares.preview_as_recipient', share_id=share.id)) }}
+            {{ act_post('ban', t('shares.revoke'), url_for('shares.action', share_id=share.id, action='revoke'), t('shares.confirm_revoke', label=share.label), true) }}
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% endmacro %}
+
+{% macro pager(endpoint, page_no, pages, args={}) %}
+  {% if pages > 1 %}
+  <nav class="form-actions pager" aria-label="{{ t('files.pages') }}">
+    {% if page_no > 1 %}<a class="btn btn-outline-secondary" href="{{ url_for(endpoint, page=page_no - 1, **args) }}">{{ t('files.previous') }}</a>{% endif %}
+    <span class="text-secondary">{{ t('files.page', page=page_no, pages=pages) }}</span>
+    {% if page_no < pages %}<a class="btn btn-outline-secondary" href="{{ url_for(endpoint, page=page_no + 1, **args) }}">{{ t('files.next') }}</a>{% endif %}
+  </nav>
+  {% endif %}
+{% endmacro %}
+
+{# Icon-only action: a link, or a small form when it changes something. Always labelled. #}
+{% macro act(name, label, href) %}<a class="btn btn-icon" href="{{ href }}" title="{{ label }}" aria-label="{{ label }}">{{ icon(name) }}</a>{% endmacro %}
+{% macro act_post(name, label, action, confirm='', danger=false, fields={}) %}
+  <form class="d-inline" method="post" action="{{ action }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for key, value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <button class="btn btn-icon{% if danger %} btn-icon-danger{% endif %}" title="{{ label }}" aria-label="{{ label }}">{{ icon(name) }}</button>
+  </form>
+{% endmacro %}
+
+{# The same row of icon buttons wherever files are listed. #}
+{% macro file_actions(f, favorite_ids) %}
+  <form class="d-inline" method="post" action="{{ url_for('manage.favorite', artifact_id=f.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <button class="btn btn-icon star{% if f.id in favorite_ids %} on{% endif %}" aria-pressed="{{ 'true' if f.id in favorite_ids else 'false' }}" title="{{ t('files.favorite_toggle', name=f.name) }}" aria-label="{{ t('files.favorite_toggle', name=f.name) }}">{{ icon('star') }}</button>
+  </form>
+  {{ act('eye', t('files.preview'), url_for('files.preview', artifact_id=f.id)) }}
+  {% if f.current_version_id %}{{ act('link', t('shares.create'), url_for('shares.new_for_file', artifact_id=f.id)) }}{% endif %}
+  {{ act('download', t('files.download'), url_for('files.download', artifact_id=f.id)) }}
+  {{ act_post('trash-2', t('trash.move'), url_for('manage.trash_file', artifact_id=f.id), t('trash.confirm_move', name=f.name), true) }}
+{% endmacro %}

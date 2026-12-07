@@ -1,0 +1,15 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('users.link_title') }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ t('users.link_title') }}</h1></div>
+<section class="panel">
+  <p>{{ t('users.link_' ~ purpose, name=user.name) }}</p>
+  <label class="form-label" for="one-time-link">{{ t('users.link_label') }}</label>
+  <div class="input-group mb-2">
+    <input class="form-control font-monospace" id="one-time-link" value="{{ link }}" readonly>
+    <button class="btn btn-outline-secondary" type="button" data-copy="#one-time-link" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
+  </div>
+  <div class="alert alert-warning d-flex gap-2 align-items-start mt-3" role="status">{{ icon('triangle-alert') }}<div>{{ t('users.link_warning') }}</div></div>
+  <a class="btn btn-primary" href="{{ url_for('admin.user_list') }}">{{ t('action.done') }}</a>
+</section>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "auth/base.html" %}
+{% block title %}{{ t('account.token_invalid_title') }}{% endblock %}
+{% block content %}
+<h1 class="gate-title">{{ t('account.token_invalid_title') }}</h1>
+<p class="text-secondary">{{ t('account.token_invalid') }}</p>
+<a class="btn btn-outline-secondary w-100" href="{{ url_for('auth.login') }}">{{ t('login.title') }}</a>
+{% endblock %}
