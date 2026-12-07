@@ -1,0 +1,4 @@
+html, body { margin: 0; background: #e9ebee; font: 15px system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; }
+#pages { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 8px 24px; }
+#pages canvas { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); max-width: 100%; }
+#status { text-align: center; padding: 3rem 1rem; color: #5c6670; }

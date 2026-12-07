@@ -1,0 +1,33 @@
+[Unit]
+Description=Easy Share application
+After=network.target
+
+[Service]
+User=easyshare
+Group=easyshare
+WorkingDirectory=/opt/easyshare
+Environment=EASYSHARE_ENV_FILE=/etc/easyshare/easyshare.env
+ExecStartPre=/opt/easyshare/.venv/bin/easyshare migrate
+ExecStartPre=/opt/easyshare/.venv/bin/easyshare user ensure-owner
+ExecStart=/opt/easyshare/.venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 2 --threads 4 --access-logfile /dev/null easyshare.wsgi:app
+Restart=on-failure
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/easyshare
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

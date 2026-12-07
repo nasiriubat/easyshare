@@ -1,0 +1,72 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('nav.api') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t('nav.api') }}</h1>
+  <div class="form-actions">
+    <a class="btn btn-outline-secondary" href="{{ url_for('manage.api_spec', fmt='json', download=1) }}">{{ icon('download') }}{{ t('api.download_json') }}</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('manage.api_spec', fmt='yaml', download=1) }}">{{ icon('download') }}{{ t('api.download_yaml') }}</a>
+  </div>
+</div>
+<p class="text-secondary">{{ t('api.intro') }} <code>{{ base_url }}</code> · <a href="{{ url_for('manage.mcp_page') }}">{{ t('api.mcp_link') }}</a></p>
+{{ ui.error_summary(error) }}
+
+{% if new_token %}
+<section class="panel" aria-labelledby="new-token-heading">
+  <h2 id="new-token-heading" class="panel-title">{{ t('tokens.created') }}</h2>
+  <div class="input-group mb-3">
+    <input class="form-control font-monospace" id="new-token" value="{{ new_token }}" readonly aria-label="{{ t('tokens.token') }}">
+    <button class="btn btn-outline-secondary" type="button" data-copy="#new-token" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
+  </div>
+  <div class="alert alert-warning d-flex gap-2 align-items-start mb-0" role="status">{{ icon('triangle-alert') }}<div>{{ t('tokens.once') }}</div></div>
+</section>
+{% endif %}
+
+<div class="panel-grid">
+<section class="panel p-0" aria-labelledby="tokens-heading">
+  <div class="panel-head"><h2 id="tokens-heading" class="panel-title mb-0">{{ t('tokens.title') }}</h2></div>
+  {% if tokens %}
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th scope="col">{{ t('field.name') }}</th><th scope="col">{{ t('tokens.expires') }}</th><th scope="col">{{ t('tokens.last_used') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
+    <tbody>{% for token in tokens %}<tr>
+      <td><div class="fw-medium">{{ token.label }}</div><code>{{ token.token_prefix }}…</code></td>
+      <td class="text-nowrap">{% if token.revoked_at %}<span class="badge badge-status badge-status-suspended">{{ t('shares.state.revoked') }}</span>{% elif token.expires_at and token.expires_at <= now %}<span class="badge badge-status badge-status-suspended">{{ t('shares.state.expired') }}</span>{% else %}<span class="text-secondary">{{ token.expires_at|dt }}</span>{% endif %}</td>
+      <td class="text-nowrap text-secondary">{{ token.last_used_at|dt }}</td>
+      <td class="actions">{% if not token.revoked_at %}{{ ui.act_post('ban', t('tokens.revoke'), url_for('manage.api_token_revoke', token_id=token.id), t('tokens.confirm_revoke', name=token.label), true) }}{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">{{ t('tokens.none') }}</p>{% endif %}
+</section>
+
+<section class="panel" aria-labelledby="create-token-heading">
+  <h2 id="create-token-heading" class="panel-title">{{ t('tokens.create') }}</h2>
+  <form method="post" action="{{ url_for('manage.api_token_create') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div><label class="form-label" for="token-label">{{ t('field.name') }}</label>
+        <input class="form-control" id="token-label" name="label" maxlength="120" required placeholder="{{ t('tokens.label_example') }}"></div>
+      <div><label class="form-label" for="token-days">{{ t('tokens.valid_days') }}</label>
+        <input class="form-control" id="token-days" name="days" type="number" min="1" max="365" value="90" required></div>
+    </div>
+    <fieldset class="mb-3">
+      <legend class="form-label">{{ t('tokens.scopes') }}</legend>
+      {% for scope in scopes %}
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="scopes" id="scope-{{ loop.index }}" value="{{ scope }}"{% if scope in ('files:read', 'shares:read') %} checked{% endif %}>
+          <label class="form-check-label" for="scope-{{ loop.index }}"><code>{{ scope }}</code> <span class="text-secondary">{{ t('scope.' ~ scope) }}</span></label>
+        </div>
+      {% endfor %}
+    </fieldset>
+    <button class="btn btn-primary">{{ icon('key-round') }}{{ t('tokens.create') }}</button>
+  </form>
+</section>
+</div>
+
+<section class="panel p-0" aria-labelledby="reference-heading">
+  <div class="panel-head"><h2 id="reference-heading" class="panel-title mb-0">{{ t('api.reference') }}</h2></div>
+  <div id="swagger" class="swagger-host" data-spec="{{ url_for('manage.api_spec', fmt='json') }}"><p class="empty">{{ t('api.loading') }}</p></div>
+</section>
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/swagger/swagger-ui.css') }}">
+<script src="{{ url_for('static', filename='vendor/swagger/swagger-ui-bundle.js') }}"></script>
+<script src="{{ url_for('static', filename='js/api-docs.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "auth/base.html" %}
+{% block title %}{{ t('totp.title') }}{% endblock %}
+{% block content %}
+<h1 class="gate-title">{{ t('totp.title') }}</h1>
+<p class="text-secondary">{{ t('totp.prompt') }}</p>
+{{ ui.error_summary(error) }}
+<form method="post" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  <div class="mb-4">
+    <label class="form-label" for="code">{{ t('totp.code') }}</label>
+    <input class="form-control code-input" id="code" name="code" inputmode="text" autocomplete="one-time-code" required autofocus aria-describedby="code-help">
+    <div class="form-text" id="code-help">{{ t('totp.recovery_hint') }}</div>
+  </div>
+  <button class="btn btn-primary w-100">{{ t('totp.submit') }}</button>
+</form>
+<form method="post" action="{{ url_for('auth.logout') }}" class="gate-help">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn btn-link p-0">{{ t('totp.cancel') }}</button>
+</form>
+{% endblock %}

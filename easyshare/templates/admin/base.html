@@ -1,0 +1,70 @@
+{% extends "layout.html" %}
+{% import "_macros.html" as ui with context %}
+{% set nav = request.endpoint or '' %}
+{% block body_class %}app-shell{% endblock %}
+{% block body %}
+<header class="topbar">
+  <button class="btn btn-ghost d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="{{ t('nav.menu') }}">{{ icon('menu') }}</button>
+  <a class="brand" href="{{ url_for('files.index') }}">{% if has_logo %}<img class="brand-logo" src="{{ url_for('branding.logo') }}" alt="{{ site_name }}">{% else %}<span>{{ site_name }}</span>{% endif %}</a>
+  <div class="topbar-actions">
+    {{ ui.prefs_menu(request.path) }}
+    <div class="dropdown">
+      <button class="btn btn-ghost" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+        {{ icon('user') }}<span class="d-none d-md-inline text-truncate user-name">{{ current_user.name }}</span>{{ icon('chevron-down', 'icon-sm') }}
+      </button>
+      <div class="dropdown-menu dropdown-menu-end">
+        <div class="dropdown-header">{{ current_user.email_display }}<br>{{ t('role.' ~ current_user.role) }}</div>
+        <a class="dropdown-item d-flex gap-2 align-items-center" href="{{ url_for('admin.profile') }}">{{ icon('user') }}{{ t('nav.profile') }}</a>
+        <div class="dropdown-divider"></div>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="dropdown-item d-flex gap-2 align-items-center">{{ icon('log-out') }}{{ t('nav.sign_out') }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="shell-body">
+  <nav class="sidebar offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1" aria-label="{{ t('nav.main') }}">
+    <div class="offcanvas-header d-lg-none">
+      <span class="brand">{{ site_name }}</span>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="{{ t('action.close') }}"></button>
+    </div>
+    <div class="sidebar-inner">
+      <div class="nav-section">{{ t('nav.workspace') }}</div>
+      <a class="nav-item{% if nav == 'admin.overview' %} active{% endif %}" href="{{ url_for('admin.overview') }}"{% if nav == 'admin.overview' %} aria-current="page"{% endif %}>{{ icon('layout-dashboard') }}{{ t('nav.overview') }}</a>
+      <a class="nav-item{% if nav.startswith('files.') %} active{% endif %}" href="{{ url_for('files.index') }}"{% if nav.startswith('files.') %} aria-current="page"{% endif %}>{{ icon('files') }}{{ t('nav.files') }}</a>
+      <a class="nav-item{% if nav in ('shares.index', 'shares.detail') %} active{% endif %}" href="{{ url_for('shares.index') }}"{% if nav in ('shares.index', 'shares.detail') %} aria-current="page"{% endif %}>{{ icon('link') }}{{ t('nav.shares') }}</a>
+      <a class="nav-item{% if nav.startswith('manage.activity') %} active{% endif %}" href="{{ url_for('manage.activity') }}"{% if nav.startswith('manage.activity') %} aria-current="page"{% endif %}>{{ icon('activity') }}{{ t('nav.activity') }}</a>
+      <a class="nav-item{% if nav.startswith('manage.api') %} active{% endif %}" href="{{ url_for('manage.api_page') }}"{% if nav.startswith('manage.api') %} aria-current="page"{% endif %}>{{ icon('file-code') }}{{ t('nav.api') }}</a>
+      <a class="nav-item{% if nav == 'manage.mcp_page' %} active{% endif %}" href="{{ url_for('manage.mcp_page') }}"{% if nav == 'manage.mcp_page' %} aria-current="page"{% endif %}>{{ icon('bot') }}{{ t('nav.mcp') }}</a>
+      <div class="nav-section">{{ t('nav.folders') }}</div>
+      {% for folder, level in nav_folders() %}
+        <a class="nav-item nav-level-{{ level }}{% if request.view_args and request.view_args.get('folder_id') == folder.id %} active{% endif %}" href="{{ url_for('shares.folder_page', folder_id=folder.id) }}">{{ icon('folder') }}<span class="text-truncate">{{ folder.name }}</span></a>
+      {% endfor %}
+      <form class="nav-new-folder" method="post" action="{{ url_for('shares.folder_create') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="visually-hidden" for="new-folder">{{ t('folders.new') }}</label>
+        <input class="form-control form-control-sm" id="new-folder" name="name" placeholder="{{ t('folders.new') }}" maxlength="120" required>
+        <button class="btn btn-ghost" aria-label="{{ t('folders.create') }}">{{ icon('plus') }}</button>
+      </form>
+      <a class="nav-item{% if nav == 'manage.trash' %} active{% endif %}" href="{{ url_for('manage.trash') }}"{% if nav == 'manage.trash' %} aria-current="page"{% endif %}>{{ icon('trash-2') }}{{ t('nav.trash') }}</a>
+      {% if current_user.role in ('owner', 'admin') %}
+        <div class="nav-section">{{ t('nav.administration') }}</div>
+        <a class="nav-item{% if nav.startswith('settings.language') %} active{% endif %}" href="{{ url_for('settings.languages') }}"{% if nav.startswith('settings.language') %} aria-current="page"{% endif %}>{{ icon('languages') }}{{ t('nav.languages') }}</a>
+        {% if current_user.role == 'owner' %}<a class="nav-item{% if nav == 'settings.page' %} active{% endif %}" href="{{ url_for('settings.page') }}"{% if nav == 'settings.page' %} aria-current="page"{% endif %}>{{ icon('settings') }}{{ t('nav.settings') }}</a>{% endif %}
+        {% set error_total = nav_errors() %}
+        <a class="nav-item{% if nav == 'manage.error_log' %} active{% endif %}" href="{{ url_for('manage.error_log') }}"{% if nav == 'manage.error_log' %} aria-current="page"{% endif %}>{{ icon('bug') }}{{ t('nav.errors') }}{% if error_total %}<span class="nav-count">{{ error_total if error_total < 100 else '99+' }}</span>{% endif %}</a>
+        <a class="nav-item{% if nav.startswith('admin.user') %} active{% endif %}" href="{{ url_for('admin.user_list') }}"{% if nav.startswith('admin.user') %} aria-current="page"{% endif %}>{{ icon('users') }}{{ t('nav.users') }}</a>
+      {% endif %}
+    </div>
+  </nav>
+
+  <main id="main" class="content" tabindex="-1">
+    {{ ui.flashes() }}
+    {% block content %}{% endblock %}
+    {% if site_footer %}<p class="site-footer">{{ site_footer }}</p>{% endif %}
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+{% block title %}{{ folder.name }}{% endblock %}
+{% block body_class %}folder-index{% endblock %}
+{% block body %}
+<header class="viewer-bar">
+  <span class="brand"><span>{{ site_name }}</span></span>
+  <div class="viewer-title"></div>
+  {% if simulation %}
+    <span class="badge badge-soft">{{ t('simulation.badge') }}</span>
+    <a class="btn btn-ghost" href="{{ exit_href }}">{{ icon('x') }}<span class="d-none d-sm-inline">{{ t('simulation.close') }}</span></a>
+  {% else %}  <form method="post" action="{{ url_for('viewer.leave', slug=share.slug) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-ghost">{{ icon('log-out') }}<span class="d-none d-sm-inline">{{ t('viewer.exit') }}</span></button>
+  </form>
+  {% endif %}
+</header>
+<main id="main" class="folder-main" tabindex="-1">
+  <h1 class="mb-3">{{ folder.name }}</h1>
+  <section class="panel p-0">
+    {% if files %}
+    <ul class="file-list">
+      {% for f in files %}
+        <li>
+          <a href="{{ url_for('shares.preview_as_recipient', share_id=share.id, step='viewer', file=f.id) if simulation else url_for('viewer.folder_file', slug=share.slug, artifact_id=f.id) }}">
+            {{ icon(kind_icon(f.kind, 'file')) }}
+            <span class="file-list-name">{{ f.name }}</span>
+            <span class="text-secondary small text-nowrap">{{ t('kind.' ~ f.kind) }} · {{ sizes.get(f.id, 0)|filesize }}</span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      <p class="empty">{{ t('viewer.folder_empty') }}</p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

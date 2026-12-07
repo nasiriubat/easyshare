@@ -1,0 +1,120 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('nav.settings') }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ t('nav.settings') }}</h1></div>
+<div class="panel-grid">
+<section class="panel" aria-labelledby="general-heading">
+  <h2 id="general-heading" class="panel-title">{{ t('settings.general') }}</h2>
+  <form method="post" action="{{ url_for('settings.save_general') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3"><label class="form-label" for="site_name">{{ t('settings.site_name') }}</label>
+      <input class="form-control" id="site_name" name="site_name" value="{{ values.site_name }}" maxlength="60" required></div>
+    <div class="mb-3"><label class="form-label" for="accent_text">{{ t('settings.accent') }}</label>
+      <input class="form-control font-monospace" id="accent_text" name="accent_text" value="{{ values.accent }}" placeholder="#0f766e" maxlength="7" aria-describedby="accent-help">
+      <div class="form-text" id="accent-help">{{ t('settings.accent_help') }}</div></div>
+    <div class="mb-3"><label class="form-label" for="footer">{{ t('settings.footer') }}</label>
+      <input class="form-control" id="footer" name="footer" value="{{ values.footer }}" maxlength="200" aria-describedby="footer-help">
+      <div class="form-text" id="footer-help">{{ t('settings.footer_help') }}</div></div>
+    <button class="btn btn-primary">{{ t('action.save') }}</button>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="logo-heading">
+  <h2 id="logo-heading" class="panel-title">{{ t('settings.logo') }}</h2>
+  {% if has_logo %}<p><img class="logo-preview" src="{{ url_for('branding.logo') }}" alt="{{ t('settings.logo_current') }}"></p>{% endif %}
+  <form method="post" action="{{ url_for('settings.save_logo') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="form-label" for="logo">{{ t('settings.logo_file') }}</label>
+    <div class="form-actions"><input class="form-control file-input" id="logo" name="logo" type="file" accept=".png,.jpg,.jpeg,.webp" required aria-describedby="logo-help">
+      <button class="btn btn-outline-secondary">{{ icon('upload') }}{{ t('upload.submit') }}</button></div>
+    <div class="form-text" id="logo-help">{{ t('settings.logo_help') }}</div>
+  </form>
+  {% if has_logo %}
+  <form class="mt-3" method="post" action="{{ url_for('settings.save_logo') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="remove" value="1">
+    <button class="btn btn-outline-danger btn-sm">{{ t('settings.logo_remove') }}</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="sharing-heading">
+  <h2 id="sharing-heading" class="panel-title">{{ t('settings.sharing') }}</h2>
+  <form method="post" action="{{ url_for('settings.save_sharing') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="checkbox" id="allow_public" name="allow_public" value="1"{% if values.allow_public and env_public %} checked{% endif %}{% if not env_public %} disabled{% endif %} aria-describedby="public-help">
+      <label class="form-check-label" for="allow_public">{{ t('settings.allow_public') }}</label>
+      <div class="form-text" id="public-help">{{ t('settings.allow_public_env') if not env_public else t('settings.allow_public_help') }}</div>
+    </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="require_totp" name="require_totp" value="1"{% if values.require_totp %} checked{% endif %} aria-describedby="totp-help">
+      <label class="form-check-label" for="require_totp">{{ t('settings.require_totp') }}</label>
+      <div class="form-text" id="totp-help">{{ t('settings.require_totp_help') }}</div>
+    </div>
+    <button class="btn btn-primary">{{ t('action.save') }}</button>
+  </form>
+</section>
+
+
+</div>
+
+<section class="panel" aria-labelledby="email-heading">
+  <h2 id="email-heading" class="panel-title">{{ t('settings.email') }}
+    <span class="badge badge-status badge-status-{{ 'active' if mail.mail_enabled else 'pending' }} ms-2">{{ t('users.on') if mail.mail_enabled else t('users.off') }}</span></h2>
+  {% if mail_env %}
+    <dl class="meta mb-3">
+      <dt>{{ t('settings.mail_server') }}</dt><dd>{{ mail.mail_host }}:{{ mail.mail_port }} ({{ mail.mail_encryption }})</dd>
+      <dt>{{ t('settings.mail_from') }}</dt><dd>{{ mail.mail_from_address }}</dd>
+      <dt>{{ t('settings.mail_password') }}</dt><dd>{{ t('settings.mail_hidden') if mail.mail_password else '—' }}</dd>
+    </dl>
+    <p class="form-text">{{ t('settings.email_note') }}</p>
+  {% else %}
+    <form method="post" action="{{ url_for('settings.save_email') }}" novalidate autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="mail_enabled" name="mail_enabled" value="1"{% if values.mail_enabled %} checked{% endif %}>
+        <label class="form-check-label" for="mail_enabled">{{ t('settings.mail_enable') }}</label>
+      </div>
+      <div class="form-grid">
+        <div><label class="form-label" for="mail_host">{{ t('settings.mail_server') }}</label>
+          <input class="form-control" id="mail_host" name="mail_host" value="{{ values.mail_host }}" placeholder="smtp.example.org" maxlength="253"></div>
+        <div><label class="form-label" for="mail_port">{{ t('settings.mail_port') }}</label>
+          <input class="form-control" id="mail_port" name="mail_port" type="number" min="1" max="65535" value="{{ values.mail_port }}"></div>
+        <div><label class="form-label" for="mail_encryption">{{ t('settings.mail_security') }}</label>
+          <select class="form-select" id="mail_encryption" name="mail_encryption">
+            <option value="ssl"{% if values.mail_encryption == 'ssl' %} selected{% endif %}>{{ t('settings.mail_ssl') }}</option>
+            <option value="starttls"{% if values.mail_encryption == 'starttls' %} selected{% endif %}>{{ t('settings.mail_starttls') }}</option>
+          </select></div>
+        <div><label class="form-label" for="mail_username">{{ t('settings.mail_username') }}</label>
+          <input class="form-control" id="mail_username" name="mail_username" value="{{ values.mail_username }}" maxlength="200" autocomplete="off"></div>
+        <div><label class="form-label" for="mail_password">{{ t('settings.mail_password') }}</label>
+          <input class="form-control" id="mail_password" name="mail_password" type="password" autocomplete="new-password" maxlength="500" placeholder="{{ t('settings.mail_password_kept') if values.mail_password_enc else '' }}" aria-describedby="mail-password-help">
+          <div class="form-text" id="mail-password-help">{{ t('settings.mail_password_help') }}</div></div>
+        <div><label class="form-label" for="mail_from_address">{{ t('settings.mail_from') }}</label>
+          <input class="form-control" id="mail_from_address" name="mail_from_address" type="email" value="{{ values.mail_from_address }}" placeholder="share@example.org" maxlength="320"></div>
+        <div><label class="form-label" for="mail_from_name">{{ t('settings.mail_from_name') }}</label>
+          <input class="form-control" id="mail_from_name" name="mail_from_name" value="{{ values.mail_from_name }}" placeholder="{{ site_name }}" maxlength="80"></div>
+      </div>
+      {% if values.mail_password_enc %}
+      <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="mail_password_clear" name="mail_password_clear" value="1">
+        <label class="form-check-label" for="mail_password_clear">{{ t('settings.mail_password_clear') }}</label></div>
+      {% endif %}
+      <button class="btn btn-primary">{{ t('action.save') }}</button>
+    </form>
+  {% endif %}
+  {% if mail.mail_enabled %}
+  <form class="mt-3" method="post" action="{{ url_for('settings.test_email') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-secondary">{{ icon('mail') }}{{ t('settings.test_email') }}</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="system-heading">
+  <h2 id="system-heading" class="panel-title">{{ t('settings.system') }} <span class="text-secondary fw-normal ms-2">{{ site_name }} {{ version }}</span></h2>
+  <ul class="check-list">
+    {% for level, text in checks %}<li class="check-{{ level|lower }}"><span class="badge badge-status badge-status-{{ 'active' if level == 'PASS' else 'pending' if level == 'WARN' else 'suspended' }}">{{ t('settings.check.' ~ level|lower) }}</span><span>{{ text }}</span></li>{% endfor %}
+  </ul>
+  <p class="form-text mt-3 mb-0">{{ t('settings.system_note') }}</p>
+</section>
+{% endblock %}

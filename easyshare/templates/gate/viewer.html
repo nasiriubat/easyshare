@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% block title %}{{ artifact.name }}{% endblock %}
+{% block body_class %}viewer{% endblock %}
+{% block body %}
+<header class="viewer-bar">
+  {% if in_folder %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('shares.preview_as_recipient', share_id=share.id, step='viewer') if simulation else url_for('viewer.landing', slug=share.slug) }}" aria-label="{{ t('viewer.back_folder') }}">{{ icon('arrow-left') }}<span class="d-none d-sm-inline">{{ t('viewer.back_short') }}</span></a>{% endif %}
+  <div class="viewer-title text-truncate">{{ artifact.name }}</div>
+  {% if frame_url %}
+    <button class="btn btn-outline-secondary btn-sm" type="button" data-viewer-focus aria-pressed="false" aria-label="{{ t('viewer.focus') }}">{{ icon('eye') }}<span class="d-none d-md-inline">{{ t('viewer.focus') }}</span></button>
+    <button class="btn btn-outline-secondary btn-sm" type="button" data-viewer-fullscreen hidden aria-label="{{ t('viewer.fullscreen') }}">{{ icon('maximize') }}<span class="d-none d-md-inline">{{ t('viewer.fullscreen') }}</span></button>
+  {% endif %}
+  {% if can_download and simulation %}
+    <span class="btn btn-outline-secondary btn-sm disabled" aria-disabled="true" aria-label="{{ t('viewer.download') }}">{{ icon('download') }}<span class="d-none d-sm-inline">{{ t('viewer.download') }}</span></span>
+  {% elif can_download %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('viewer.download', slug=share.slug, artifact_id=artifact.id) if in_folder else url_for('viewer.download', slug=share.slug) }}" aria-label="{{ t('viewer.download') }}">{{ icon('download') }}<span class="d-none d-sm-inline">{{ t('viewer.download') }}</span></a>
+  {% endif %}
+  {% if simulation %}
+    <span class="badge badge-soft">{{ t('simulation.badge') }}</span>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ exit_href }}" aria-label="{{ t('simulation.close') }}">{{ icon('x') }}<span class="d-none d-sm-inline">{{ t('simulation.close') }}</span></a>
+  {% else %}
+  <form method="post" action="{{ url_for('viewer.leave', slug=share.slug) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-secondary btn-sm" aria-label="{{ t('viewer.exit') }}">{{ icon('log-out') }}<span class="d-none d-sm-inline">{{ t('viewer.exit') }}</span></button>
+  </form>
+  {% endif %}
+</header>
+<main id="main" class="viewer-stage{% if artifact.kind == 'image' and frame_url %} viewer-stage-framed{% endif %}" tabindex="-1" data-viewer-stage>
+  {% if frame_url %}
+    {# allow-scripts only, and no fullscreen permission: this page owns fullscreen, so the watermark stays on top. #}
+    <iframe class="viewer-frame" src="{{ frame_url }}" sandbox="allow-scripts" referrerpolicy="no-referrer"
+            title="{{ t('viewer.frame_title', name=artifact.name) }}"
+            data-renew-url="{{ renew_url or url_for('viewer.renew', slug=share.slug, lease_id=lease.id) }}"
+            data-csrf="{{ csrf_token() }}"></iframe>
+    {% if watermark %}<div class="watermark" aria-hidden="true" data-watermark="{{ watermark }}"></div>{% endif %}
+    <button class="btn viewer-exit-focus" type="button" data-viewer-exit hidden>{{ icon('x') }}{{ t('viewer.exit_focus') }}</button>
+    <div class="viewer-expired" hidden role="alert" tabindex="-1">
+      <p>{{ t('viewer.ended') }}</p>
+      <a class="btn btn-primary" href="{{ exit_href if simulation else url_for('viewer.landing', slug=share.slug) }}">{{ t('viewer.reload') }}</a>
+    </div>
+  {% else %}
+    <div class="viewer-unavailable">
+      {{ icon(kind_icon(artifact.kind, 'file'), 'dropzone-icon') }}
+      <p class="fw-medium mb-1">{{ artifact.name }}</p>
+      <p class="text-secondary">{{ t('kind.' ~ artifact.kind) }} · {{ version.size_bytes|filesize }}</p>
+      {% if can_download and simulation %}
+        <span class="btn btn-primary disabled" aria-disabled="true">{{ icon('download') }}{{ t('viewer.download') }}</span>
+      {% elif can_download %}
+        <a class="btn btn-primary" href="{{ url_for('viewer.download', slug=share.slug, artifact_id=artifact.id) if in_folder else url_for('viewer.download', slug=share.slug) }}">{{ icon('download') }}{{ t('viewer.download') }}</a>
+      {% else %}
+        <p>{{ t('viewer.preparing') if version.preview_state == 'pending' else t('viewer.no_preview') }}</p>
+      {% endif %}
+    </div>
+  {% endif %}
+</main>
+<script src="{{ url_for('static', filename='js/viewer.js') }}"></script>
+{% endblock %}

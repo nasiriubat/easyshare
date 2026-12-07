@@ -1,0 +1,38 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('nav.mcp') }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ t('nav.mcp') }}</h1></div>
+<p class="text-secondary">{{ t('mcp.intro') }}</p>
+<div class="panel-grid panel-grid-2">
+<section class="panel" aria-labelledby="mcp-setup">
+  <h2 id="mcp-setup" class="panel-title">{{ t('mcp.setup') }}</h2>
+  <ol class="steps">
+    <li>{{ t('mcp.step_token') }} <a href="{{ url_for('manage.api_page') }}">{{ t('mcp.step_token_link') }}</a></li>
+    <li>{{ t('mcp.step_install') }}
+      <pre class="code-block" id="mcp-install">git clone &lt;repository&gt; easyshare &amp;&amp; cd easyshare
+uv sync --extra mcp</pre></li>
+    <li>{{ t('mcp.step_config') }}
+      <pre class="code-block" id="mcp-config">{{ config }}</pre>
+      <button class="btn btn-outline-secondary btn-sm" type="button" data-copy="#mcp-config" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
+    </li>
+  </ol>
+  <p class="form-text mb-0">{{ t('mcp.note') }}</p>
+</section>
+<section class="panel" aria-labelledby="mcp-safety">
+  <h2 id="mcp-safety" class="panel-title">{{ t('mcp.safety') }}</h2>
+  <ul class="mb-0 plain-list">
+    <li>{{ t('mcp.safety_scope') }}</li>
+    <li>{{ t('mcp.safety_public') }}</li>
+    <li>{{ t('mcp.safety_files') }}</li>
+    <li>{{ t('mcp.safety_log') }}</li>
+  </ul>
+</section>
+</div>
+<section class="panel p-0" aria-labelledby="mcp-tools">
+  <div class="panel-head"><h2 id="mcp-tools" class="panel-title mb-0">{{ t('mcp.tools') }}</h2></div>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th scope="col">{{ t('mcp.tool') }}</th><th scope="col">{{ t('mcp.does') }}</th></tr></thead>
+    <tbody>{% for name, text in tools %}<tr><td><code>{{ name }}</code></td><td>{{ text }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

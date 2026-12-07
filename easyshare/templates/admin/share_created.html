@@ -1,0 +1,34 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ share.label }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ t('shares.created_title') if created else t('shares.new_secret_title') }}</h1></div>
+<section class="panel">
+  {% if created %}<div class="alert alert-success d-flex gap-2 align-items-start" role="status">{{ icon('check') }}<div>{{ t('shares.created', label=share.label) }}</div></div>{% endif %}
+  <label class="form-label" for="share-url">{{ t('shares.url') }}</label>
+  <div class="input-group mb-3">
+    <input class="form-control font-monospace" id="share-url" value="{{ url }}" readonly>
+    <button class="btn btn-outline-secondary" type="button" data-copy="#share-url" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
+  </div>
+  {% if reveal.shared_pin %}
+    <label class="form-label" for="shared-pin">{{ t('shares.shared_pin') }}</label>
+    <div class="input-group mb-3">
+      <input class="form-control code-input" id="shared-pin" value="{{ reveal.shared_pin }}" readonly>
+      <button class="btn btn-outline-secondary" type="button" data-copy="#shared-pin" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
+    </div>
+  {% endif %}
+  {% if reveal.recipient_pins %}
+    <h2 class="panel-title mt-4">{{ t('shares.personal_pins') }}</h2>
+    <table class="table align-middle" id="pin-table">
+      <thead><tr><th scope="col">{{ t('shares.recipient') }}</th><th scope="col">{{ t('gate.pin') }}</th></tr></thead>
+      <tbody>{% for label, pin in reveal.recipient_pins %}<tr><td>{{ label }}</td><td class="font-monospace">{{ pin }}</td></tr>{% endfor %}</tbody>
+    </table>
+  {% endif %}
+  {% if reveal.shared_pin or reveal.recipient_pins %}
+    <div class="alert alert-warning d-flex gap-2 align-items-start" role="status">{{ icon('triangle-alert') }}<div>{{ t('shares.pin_once') }}</div></div>
+  {% endif %}
+  <div class="d-flex gap-2">
+    <a class="btn btn-primary" href="{{ url_for('shares.detail', share_id=share.id) }}">{{ t('shares.manage') }}</a>
+    <a class="btn btn-outline-secondary" href="{{ back }}">{{ t('action.done') }}</a>
+  </div>
+</section>
+{% endblock %}

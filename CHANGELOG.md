@@ -1,0 +1,52 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- Accounts with owner, admin and publisher roles; two-factor sign-in with recovery codes
+- Upload of HTML, ZIP websites, PDF, images and DOCX; paste HTML; private by default
+- Isolated content origin with sandbox, Content Security Policy and short-lived leases
+- Viewers for HTML, images and PDF
+- Links: shared PIN, personal PINs, email code, email code plus PIN, public
+- Folder links
+- Schedules, expiry, view/download rules, custom addresses, QR codes
+- Revoke links and recipients, rotate PINs and addresses, pause sharing, never-public flag
+- Versions with draft, publish and rollback; explicit confirmation before public exposure
+- Trash with 30-day removal
+- Activity log with filters and CSV export
+- REST API with scoped tokens, OpenAPI document and built-in interactive reference
+- Backup, restore and cleanup commands
+- Docker Compose for local use and for a server with automatic HTTPS
+- English and Finnish, with an in-browser editor for texts and new languages
+- Nested folders, tags, favourites, sorting and bulk actions
+- Editing a link after creation
+- Watermark, focus mode and full screen in the viewer
+- Email invitations and first-open notifications
+- Settings in the browser: site name, logo, accent colour, footer, public-link switch,
+  two-factor requirement, test email, system check
+- Word document preview through an isolated converter (optional Docker profile)
+- MCP server for AI agents
+- Ownership transfer, with the owner's password and second factor re-checked
+- Sharing presets, duplicate link, preview as recipient
+- Grid view and paging on the files page
+- Idempotency keys in the API
+- Install guide and service files for servers without Docker
+- Overview as an action centre: shortcuts, what needs attention, recent files, recent
+  activity, the week's numbers and most opened files
+- Email server settings in the browser (owner only, password stored encrypted); `.env`
+  still takes precedence
+- Error log page with "Clear all"
+- MCP server page with a ready-to-copy configuration
+- Icon action columns on files, links, users, recipients and trash
+- Choose a folder and tags when uploading or pasting
+- Server-side paging and search on users, links and trash
+- Deleting a user account that owns nothing
+- Messages appear as notifications in the top-right corner
+- Renamed from PageGate to Easy Share: package and commands `easyshare`, settings
+  `EASYSHARE_*`, API tokens start with `es_`
+- Pictures open in a framed viewer with a clear toolbar and a full-screen button
+- Live preview on the file page
+- Action buttons on files and folders inside a folder
+- File page organised in tabs
+- Upload page with a queue that shows the progress and result of every file

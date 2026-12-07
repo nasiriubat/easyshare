@@ -1,0 +1,51 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('settings.languages') }}">{{ icon('arrow-left') }}{{ t('nav.languages') }}</a>
+<div class="page-head">
+  <div class="d-flex align-items-center gap-2 flex-wrap"><h1 lang="{{ code }}">{{ name }}</h1><code>{{ code }}</code><span class="text-secondary">{{ done[0] }} / {{ done[1] }}</span></div>
+  <div class="form-actions">
+    <a class="btn btn-outline-secondary" href="{{ url_for('settings.language_export', code=code) }}">{{ icon('download') }}{{ t('languages.export') }}</a>
+    <form method="post" action="{{ url_for('settings.language_delete', code=code) }}" data-confirm="{{ t('languages.confirm_reset') if bundled else t('languages.confirm_remove', name=name) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-danger">{{ t('languages.reset_all') if bundled else t('languages.remove') }}</button>
+    </form>
+  </div>
+</div>
+<form class="filter-bar" method="get" role="search">
+  <div class="search-field">{{ icon('search') }}<input class="form-control" type="search" name="q" value="{{ query }}" placeholder="{{ t('languages.search') }}" aria-label="{{ t('languages.search') }}"></div>
+  <div class="form-check align-self-center"><input class="form-check-input" type="checkbox" id="missing" name="missing" value="1"{% if missing %} checked{% endif %} data-autosubmit><label class="form-check-label" for="missing">{{ t('languages.missing_only') }}</label></div>
+  <button class="btn btn-outline-secondary">{{ t('action.search') }}</button>
+</form>
+<form method="post" action="{{ url_for('settings.language_save', code=code) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="back" value="{{ request.full_path.rstrip('?') }}">
+  <section class="panel p-0">
+    {% if rows %}
+    <ul class="phrase-list">
+      {% for row in rows %}
+      <li>
+        <label for="v-{{ loop.index }}"><code>{{ row.key }}</code>{% if row.missing %} <span class="badge badge-status badge-status-pending">{{ t('languages.missing') }}</span>{% elif row.edited %} <span class="badge badge-soft">{{ t('languages.edited_one') }}</span>{% endif %}<span class="phrase-english">{{ row.english }}</span></label>
+        <textarea class="form-control" id="v-{{ loop.index }}" name="v:{{ row.key }}" rows="{{ 3 if row.english|length > 90 or '\n' in row.english else 1 }}" lang="{{ code }}" maxlength="2000">{{ row.value }}</textarea>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="empty">{{ t('languages.none') }}</p>{% endif %}
+  </section>
+  <div class="form-actions sticky-actions">
+    <button class="btn btn-primary">{{ t('languages.save_page') }}</button>
+    <span class="text-secondary">{{ t('languages.page', page=page_no, pages=pages, total=total) }}</span>
+    {% if page_no > 1 %}<a class="btn btn-outline-secondary" href="{{ url_for('settings.language', code=code, q=query or none, missing='1' if missing else none, page=page_no - 1) }}">{{ t('languages.previous') }}</a>{% endif %}
+    {% if page_no < pages %}<a class="btn btn-outline-secondary" href="{{ url_for('settings.language', code=code, q=query or none, missing='1' if missing else none, page=page_no + 1) }}">{{ t('languages.next') }}</a>{% endif %}
+  </div>
+</form>
+<section class="panel mt-3" aria-labelledby="import-heading">
+  <h2 id="import-heading" class="panel-title">{{ t('languages.import') }}</h2>
+  <form class="form-actions" method="post" action="{{ url_for('settings.language_import', code=code) }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input class="form-control file-input" type="file" name="file" accept=".json" required aria-label="{{ t('languages.import') }}">
+    <button class="btn btn-outline-secondary">{{ icon('upload') }}{{ t('languages.import') }}</button>
+  </form>
+  <p class="form-text mt-2 mb-0">{{ t('languages.help') }}</p>
+</section>
+{% endblock %}

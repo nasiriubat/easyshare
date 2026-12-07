@@ -1,0 +1,20 @@
+{% extends "auth/base.html" %}
+{% block title %}{{ t('login.title') }}{% endblock %}
+{% block content %}
+<h1 class="gate-title">{{ t('login.title') }}</h1>
+{{ ui.error_summary(error) }}
+<form method="post" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  <div class="mb-3">
+    <label class="form-label" for="email">{{ t('field.email') }}</label>
+    <input class="form-control" id="email" name="email" type="email" autocomplete="username" required autofocus>
+  </div>
+  <div class="mb-4">
+    <label class="form-label" for="password">{{ t('field.password') }}</label>
+    <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+  </div>
+  <button class="btn btn-primary w-100">{{ t('login.submit') }}</button>
+</form>
+<p class="gate-help">{{ t('login.help') }}</p>
+{% endblock %}

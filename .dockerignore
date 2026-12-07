@@ -1,0 +1,13 @@
+.git
+.venv
+.env
+data
+tests
+docs
+.playwright-mcp
+.pytest_cache
+.claude
+**/__pycache__
+*.md
+!README.md
+samples

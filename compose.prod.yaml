@@ -1,0 +1,107 @@
+# Run Easy Share on a server with automatic HTTPS (Caddy).
+#   1. Point two DNS names at this server (application and content).
+#   2. cp .env.example .env   and set EASYSHARE_APP_URL, EASYSHARE_CONTENT_URL (https),
+#      EASYSHARE_DEV=0, EASYSHARE_ADMIN_EMAIL and EASYSHARE_ADMIN_PASSWORD
+#   3. docker compose -f compose.prod.yaml up -d --build
+# Only Caddy is reachable from outside. See docs/deployment.md.
+
+x-easyshare: &easyshare
+  image: easyshare:${EASYSHARE_VERSION:-local}
+  env_file: .env
+  environment:
+    EASYSHARE_DATA_DIR: /data
+    EASYSHARE_ENV_FILE: /data/easyshare.env
+    EASYSHARE_DEV: "0"
+    EASYSHARE_TRUSTED_PROXIES: "1"
+  volumes:
+    - easyshare-data:/data
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  setup:
+    <<: *easyshare
+    build: .  # the other services reuse this image
+    command: setup
+    restart: "no"
+
+  web:
+    <<: *easyshare
+    command: web
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  content:
+    <<: *easyshare
+    command: content
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/healthz', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    depends_on: [web, content]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      EASYSHARE_APP_URL: ${EASYSHARE_APP_URL:?set EASYSHARE_APP_URL in .env}
+      EASYSHARE_CONTENT_URL: ${EASYSHARE_CONTENT_URL:?set EASYSHARE_CONTENT_URL in .env}
+      EASYSHARE_MAX_UPLOAD_MB: ${EASYSHARE_MAX_UPLOAD_MB:-100}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  # Word document previews (optional): docker compose --profile docx up -d --build
+  worker:
+    <<: *easyshare
+    profiles: [docx]
+    command: worker
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    volumes:
+      - easyshare-data:/data
+      - easyshare-convert:/data/convert
+
+  converter:
+    profiles: [docx]
+    build: ./deploy/converter
+    image: easyshare-converter:local
+    restart: unless-stopped
+    network_mode: none          # no network at all
+    read_only: true
+    tmpfs:
+      - /tmp:size=768m,uid=10001,gid=10001
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 256
+    volumes:
+      - easyshare-convert:/work   # the only thing it can see: documents waiting and results
+
+volumes:
+  easyshare-convert:
+  easyshare-data:
+  caddy-data:
+  caddy-config:

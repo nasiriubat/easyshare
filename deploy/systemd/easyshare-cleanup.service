@@ -1,0 +1,10 @@
+[Unit]
+Description=Easy Share housekeeping
+
+[Service]
+Type=oneshot
+User=easyshare
+Group=easyshare
+WorkingDirectory=/opt/easyshare
+Environment=EASYSHARE_ENV_FILE=/etc/easyshare/easyshare.env
+ExecStart=/opt/easyshare/.venv/bin/easyshare cleanup

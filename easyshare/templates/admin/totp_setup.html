@@ -1,0 +1,29 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('totp.setup_title') }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('admin.profile') }}">{{ icon('arrow-left') }}{{ t('nav.profile') }}</a>
+<div class="page-head"><h1>{{ t('totp.setup_title') }}</h1></div>
+<section class="panel">
+  <ol class="steps">
+    <li>{{ t('totp.step_scan') }}
+      <div class="qr-box" role="img" aria-label="{{ t('totp.qr_label') }}">{{ qr }}</div>
+      <label class="form-label" for="totp-secret">{{ t('totp.manual') }}</label>
+      <div class="input-group">
+        <input class="form-control font-monospace" id="totp-secret" value="{{ secret }}" readonly>
+        <button class="btn btn-outline-secondary" type="button" data-copy="#totp-secret" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
+      </div>
+    </li>
+    <li>{{ t('totp.step_code') }}
+      <form method="post" class="mt-2" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="confirm">
+        <label class="form-label visually-hidden" for="code">{{ t('totp.code') }}</label>
+        <div class="d-flex gap-2">
+          <input class="form-control code-input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus>
+          <button class="btn btn-primary text-nowrap">{{ t('totp.confirm') }}</button>
+        </div>
+      </form>
+    </li>
+  </ol>
+</section>
+{% endblock %}

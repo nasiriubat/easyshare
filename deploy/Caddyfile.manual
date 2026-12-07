@@ -1,0 +1,20 @@
+# For an install without Docker: Caddy on the same machine as the two services.
+# Replace the two host names. Caddy obtains the certificates by itself.
+share.example.org {
+	encode gzip
+	request_body {
+		max_size 100MB
+	}
+	reverse_proxy 127.0.0.1:8000
+	log {
+		output discard
+	}
+}
+
+share-content.example.net {
+	encode gzip
+	reverse_proxy 127.0.0.1:8001
+	log {
+		output discard
+	}
+}

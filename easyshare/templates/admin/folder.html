@@ -1,0 +1,69 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ folder.name }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="{{ t('folders.path') }}">
+  <a href="{{ url_for('files.index') }}">{{ t('nav.files') }}</a>
+  {% for step in trail %}<span aria-hidden="true">/</span>{% if loop.last %}<span aria-current="page">{{ step.name }}</span>{% else %}<a href="{{ url_for('shares.folder_page', folder_id=step.id) }}">{{ step.name }}</a>{% endif %}{% endfor %}
+</nav>
+<div class="page-head">
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <h1>{{ folder.name }}</h1>
+    {% if shared %}<span class="badge badge-exposure badge-exposure-protected">{{ icon('link', 'icon-sm') }}{{ t('folders.shared_badge') }}</span>{% endif %}
+  </div>
+  <div class="form-actions">
+    <form method="post" action="{{ url_for('manage.folder_delete', folder_id=folder.id) }}" data-confirm="{{ t('folders.confirm_delete', name=folder.name) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-danger">{{ icon('trash-2') }}{{ t('folders.delete') }}</button>
+    </form>
+    <a class="btn btn-outline-secondary" href="{{ url_for('files.upload', folder=folder.id) }}">{{ icon('upload') }}{{ t('folders.upload_here') }}</a>
+    <a class="btn btn-primary" href="{{ url_for('shares.new_for_folder', folder_id=folder.id) }}">{{ icon('link') }}{{ t('folders.share') }}</a>
+  </div>
+</div>
+{% if shared %}<div class="alert alert-warning d-flex gap-2 align-items-start" role="status">{{ icon('triangle-alert') }}<div>{{ t('folders.shared_notice') }}</div></div>{% endif %}
+
+<div class="panel-grid">
+<section class="panel p-0" aria-labelledby="sub-heading">
+  <div class="panel-head"><h2 id="sub-heading" class="panel-title mb-0">{{ t('folders.subfolders') }}</h2></div>
+  {% if subfolders %}<ul class="file-list">{% for sub in subfolders %}<li class="d-flex align-items-center"><a class="flex-grow-1" href="{{ url_for('shares.folder_page', folder_id=sub.id) }}">{{ icon('folder') }}<span class="file-list-name">{{ sub.name }}</span></a>
+    <span class="actions pe-2">{{ ui.act('upload', t('folders.upload_here'), url_for('files.upload', folder=sub.id)) }}{{ ui.act('link', t('folders.share'), url_for('shares.new_for_folder', folder_id=sub.id)) }}{{ ui.act_post('trash-2', t('folders.delete'), url_for('manage.folder_delete', folder_id=sub.id), t('folders.confirm_delete', name=sub.name), true) }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="empty">{{ t('folders.no_subfolders') }}</p>{% endif %}
+  {% if can_nest %}
+  <form class="p-3 border-top form-actions" method="post" action="{{ url_for('shares.folder_create') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="parent_id" value="{{ folder.id }}">
+    <input class="form-control file-input" name="name" maxlength="120" required placeholder="{{ t('folders.new_sub') }}" aria-label="{{ t('folders.new_sub') }}">
+    <button class="btn btn-outline-secondary">{{ icon('plus') }}{{ t('shares.add') }}</button>
+  </form>
+  {% endif %}
+</section>
+<section class="panel" aria-labelledby="rename-heading">
+  <h2 id="rename-heading" class="panel-title">{{ t('folders.rename') }}</h2>
+  <form class="form-actions" method="post" action="{{ url_for('manage.folder_rename', folder_id=folder.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input class="form-control file-input" name="name" value="{{ folder.name }}" maxlength="120" required aria-label="{{ t('field.name') }}">
+    <button class="btn btn-outline-secondary">{{ t('action.save') }}</button>
+  </form>
+  <p class="form-text mt-3 mb-0">{{ t('folders.links_note') }}</p>
+</section>
+</div>
+
+<section class="panel p-0" aria-labelledby="files-heading">
+  <div class="panel-head"><h2 id="files-heading" class="panel-title mb-0">{{ t('folders.files') }}</h2></div>
+  {% if files %}
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th scope="col">{{ t('field.name') }}</th><th scope="col" class="hide-sm">{{ t('files.type') }}</th><th scope="col">{{ t('files.state') }}</th><th scope="col">{{ t('folders.listed') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
+    <tbody>{% for f in files %}<tr>
+      <td><a class="file-link" href="{{ url_for('files.detail', artifact_id=f.id) }}">{{ icon(kind_icon(f.kind, 'file')) }}<span>{{ f.name }}</span></a></td>
+      <td class="hide-sm">{{ t('kind.' ~ f.kind) }}</td><td>{{ ui.publish_badge(f) }}</td>
+      <td class="text-secondary">{{ t('folders.listed_yes') if f.current_version_id and not f.suspended_at else t('folders.listed_no') }}</td>
+      <td class="actions">{{ ui.file_actions(f, favorite_ids) }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">{{ t('folders.empty') }}</p>{% endif %}
+</section>
+
+<section class="panel p-0" aria-labelledby="links-heading">
+  <div class="panel-head"><h2 id="links-heading" class="panel-title mb-0">{{ t('folders.links') }}</h2></div>
+  {% if links %}{{ ui.share_table(links, false) }}{% else %}<p class="empty">{{ t('folders.no_links') }}</p>{% endif %}
+</section>
+{% endblock %}

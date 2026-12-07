@@ -1,0 +1,135 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('nav.overview') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t('overview.welcome', name=current_user.name) }}</h1>
+</div>
+
+<nav class="quick-row" aria-label="{{ t('overview.shortcuts') }}">
+  <a href="{{ url_for('files.upload') }}">{{ icon('upload') }}<span>{{ t('files.upload') }}</span></a>
+  <a href="{{ url_for('files.paste') }}">{{ icon('file-code') }}<span>{{ t('files.paste') }}</span></a>
+  <a href="{{ url_for('shares.index') }}">{{ icon('link') }}<span>{{ t('nav.shares') }}</span></a>
+  <label class="d-none d-lg-flex" for="new-folder">{{ icon('folder') }}<span>{{ t('folders.new') }}</span></label>
+</nav>
+
+{% set error_total = nav_errors() %}
+<div class="main-rail">
+  <div>
+    <section class="panel p-0" aria-labelledby="attention-heading">
+      <div class="panel-head"><h2 id="attention-heading" class="panel-title mb-0">{{ t('overview.attention') }}</h2></div>
+      {% if stats.expiring or stats.denied_week or stats.drafts or not current_user.totp_enabled or error_total %}
+      <ul class="todo-list">
+        {% if stats.expiring %}
+        <li class="warn">{{ icon('clock') }}
+          <div><div class="fw-medium">{{ t('overview.todo_expiring', count=stats.expiring|length) }}</div>
+            <div class="text-secondary small">{% for share in stats.expiring[:3] %}{{ share.label }} · {{ share.expires_at|dt }}{% if not loop.last %}, {% endif %}{% endfor %}</div></div>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('shares.detail', share_id=stats.expiring[0].id) if stats.expiring|length == 1 else url_for('shares.index', state='active') }}">{{ t('overview.todo_review') }}</a></li>
+        {% endif %}
+        {% if stats.denied_week %}
+        <li class="bad">{{ icon('triangle-alert') }}
+          <div><div class="fw-medium">{{ t('overview.todo_denied', count=stats.denied_week) }}</div>
+            <div class="text-secondary small">{{ t('overview.denied_note') }}</div></div>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('manage.activity', event='share.', result='denied') }}">{{ t('overview.todo_see') }}</a></li>
+        {% endif %}
+        {% if stats.drafts %}
+        <li>{{ icon('file') }}
+          <div><div class="fw-medium">{{ t('overview.todo_drafts', count=stats.drafts|length) }}</div>
+            <div class="text-secondary small">{% for artifact in stats.drafts[:3] %}{{ artifact.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% if stats.drafts|length > 3 %}…{% endif %}</div></div>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('files.detail', artifact_id=stats.drafts[0].id) }}">{{ t('overview.todo_open') }}</a></li>
+        {% endif %}
+        {% if not current_user.totp_enabled %}
+        <li>{{ icon('shield') }}
+          <div><div class="fw-medium">{{ t('overview.totp_off') }}</div>
+            <div class="text-secondary small">{{ t('overview.totp_note') }}</div></div>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('admin.profile') }}#two-factor">{{ t('overview.totp_link') }}</a></li>
+        {% endif %}
+        {% if error_total %}
+        <li class="bad">{{ icon('bug') }}
+          <div><div class="fw-medium">{{ t('overview.todo_errors', count=error_total) }}</div>
+            <div class="text-secondary small">{{ t('overview.todo_errors_note') }}</div></div>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('manage.error_log') }}">{{ t('overview.todo_see') }}</a></li>
+        {% endif %}
+      </ul>
+      {% else %}<p class="empty">{{ t('overview.attention_none') }}</p>{% endif %}
+    </section>
+
+    <section class="panel" aria-labelledby="recent-files-heading">
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+        <h2 id="recent-files-heading" class="panel-title mb-0">{{ t('overview.recent_files') }}</h2>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('files.index') }}">{{ t('nav.files') }}</a>
+      </div>
+      {% if stats.recent %}
+      <div class="recent-cards">
+        {% for artifact, exposure in stats.recent %}
+        <a class="recent-card" href="{{ url_for('files.detail', artifact_id=artifact.id) }}">
+          <div class="recent-card-thumb">{{ icon(kind_icon(artifact.kind, 'file'), 'dropzone-icon') }}</div>
+          <div class="recent-card-body">
+            <div class="fw-medium text-truncate">{{ artifact.name }}</div>
+            <div class="d-flex gap-2 align-items-center flex-wrap mt-1">{{ ui.exposure_badge(exposure.level, exposure.scheduled_public) }}{% if not artifact.current_version_id %}<span class="badge badge-status badge-status-pending">{{ t('files.draft') }}</span>{% endif %}</div>
+            <div class="text-secondary small mt-1">{{ artifact.updated_at|dt }}</div>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}<p class="empty">{{ t('files.empty') }}</p>{% endif %}
+    </section>
+
+    <section class="panel p-0" aria-labelledby="recent-heading">
+      <div class="panel-head d-flex align-items-center justify-content-between">
+        <h2 id="recent-heading" class="panel-title mb-0">{{ t('overview.recent') }}</h2>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('manage.activity') }}">{{ t('overview.all_activity') }}</a>
+      </div>
+      {% if events %}
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead><tr><th scope="col">{{ t('activity.time') }}</th><th scope="col">{{ t('activity.event') }}</th><th scope="col">{{ t('activity.who') }}</th><th scope="col">{{ t('activity.file') }}</th><th scope="col">{{ t('activity.result') }}</th></tr></thead>
+          <tbody>
+          {% for event in events %}
+            <tr>
+              <td class="text-nowrap text-secondary">{{ event.occurred_at|dt }}</td>
+              <td title="{{ event.event_type }}">{{ event_label(event.event_type) }}</td>
+              {% set person = who(event) %}
+              <td>{{ person[0] or '—' }}</td>
+              <td>{{ names.files.get(event.artifact_id) or names.links.get(event.share_id) or '—' }}</td>
+              <td>{% if event.result == 'ok' %}<span class="badge badge-status badge-status-active">{{ t('activity.ok') }}</span>{% else %}<span class="badge badge-status badge-status-suspended">{{ t('activity.' ~ event.result) }}</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <p class="empty">{{ t('overview.no_activity') }}</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="panel-stack">
+    <section class="panel" aria-labelledby="week-heading">
+      <h2 id="week-heading" class="panel-title">{{ t('overview.this_week') }}</h2>
+      <dl class="kv">
+        <dt><a href="{{ url_for('manage.activity', event='share.') }}">{{ t('overview.opens_week') }}</a></dt><dd>{{ stats.opens_week }} <span class="kv-note">{{ t('overview.opens_before', count=stats.opens_before) }}</span></dd>
+        <dt>{{ t('overview.downloads_week') }}</dt><dd>{{ stats.downloads_week }}</dd>
+        <dt><a href="{{ url_for('manage.activity', event='share.', result='denied') }}">{{ t('overview.denied_week') }}</a></dt><dd>{{ stats.denied_week }}</dd>
+        <dt><a href="{{ url_for('shares.index', state='active') }}">{{ t('overview.active_links') }}</a></dt><dd>{{ stats.active_links }}</dd>
+        <dt><a href="{{ url_for('files.index') }}">{{ t('overview.files') }}</a></dt><dd>{{ stats.files }} <span class="kv-note">{{ t('overview.files_note', published=stats.published) }}</span></dd>
+        {% if stats.users is defined %}<dt><a href="{{ url_for('admin.user_list') }}">{{ t('overview.active_users') }}</a></dt><dd>{{ stats.users }}</dd>{% endif %}
+      </dl>
+    </section>
+
+    <section class="panel" aria-labelledby="top-heading">
+      <h2 id="top-heading" class="panel-title">{{ t('overview.top_title') }}</h2>
+      {% if stats.top %}
+      <ul class="rank-list">
+        {% for artifact, opens in stats.top %}
+        <li>
+          <a class="rank-name" href="{{ url_for('files.detail', artifact_id=artifact.id) }}">{{ icon(kind_icon(artifact.kind, 'file')) }}<span class="text-truncate">{{ artifact.name }}</span></a>
+          <span class="rank-bar"><span class="rank-fill w-{{ (opens * 20 / stats.top_max)|round|int * 5 }}"></span></span>
+          <span class="rank-value">{{ opens }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="text-secondary mb-0">{{ t('overview.top_empty') }}</p>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('nav.users') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t('nav.users') }}</h1>
+  <a class="btn btn-primary" href="{{ url_for('admin.user_new') }}">{{ icon('user-plus') }}{{ t('users.add') }}</a>
+</div>
+
+<form class="filter-bar" method="get" role="search">
+  <div class="search-field">
+    {{ icon('search') }}
+    <input class="form-control" type="search" name="q" value="{{ query }}" placeholder="{{ t('users.search') }}" aria-label="{{ t('users.search') }}">
+  </div>
+  <select class="form-select w-auto" name="role" aria-label="{{ t('field.role') }}" data-autosubmit>
+    <option value="">{{ t('users.all_roles') }}</option>
+    {% for r in ('owner', 'admin', 'publisher') %}<option value="{{ r }}"{% if r == role %} selected{% endif %}>{{ t('role.' ~ r) }}</option>{% endfor %}
+  </select>
+  <select class="form-select w-auto" name="status" aria-label="{{ t('field.status') }}" data-autosubmit>
+    <option value="">{{ t('users.all_statuses') }}</option>
+    {% for s in ('active', 'pending', 'suspended') %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ t('status.' ~ s) }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-outline-secondary">{{ t('action.search') }}</button>
+</form>
+
+<section class="panel p-0">
+  {% if users %}
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr>
+        <th scope="col">{{ t('field.name') }}</th><th scope="col">{{ t('field.role') }}</th>
+        <th scope="col">{{ t('field.status') }}</th><th scope="col">{{ t('users.two_factor') }}</th>
+        <th scope="col">{{ t('users.last_login') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th>
+      </tr></thead>
+      <tbody>
+      {% for u in users %}
+        <tr>
+          <td><div class="fw-medium">{{ u.name }}{% if u.id == current_user.id %} <span class="text-secondary fw-normal">({{ t('users.you') }})</span>{% endif %}</div><div class="text-secondary small">{{ u.email_display }}</div></td>
+          <td>{{ ui.role_badge(u.role) }}</td>
+          <td>{{ ui.status_badge(u.status) }}</td>
+          <td>{{ t('users.on') if u.totp_enabled else t('users.off') }}</td>
+          <td class="text-nowrap text-secondary">{{ u.last_login_at|dt }}</td>
+          <td class="actions">
+            {% if can_manage(u) %}
+              {{ ui.act('pencil', t('action.edit'), url_for('admin.user_edit', user_id=u.id)) }}
+              {{ ui.act_post('key-round', t('users.reset_link'), url_for('admin.user_action', user_id=u.id, action='reset')) }}
+              {{ ui.act_post('log-out', t('users.sign_out_everywhere'), url_for('admin.user_action', user_id=u.id, action='sessions'), t('users.confirm_sessions', name=u.name)) }}
+              {% if current_user.role == 'owner' and u.role == 'admin' and u.status == 'active' %}{{ ui.act('shield', t('users.transfer'), url_for('admin.user_transfer', user_id=u.id)) }}{% endif %}
+              {% if u.status == 'suspended' %}
+                {{ ui.act_post('rotate-ccw', t('users.reactivate'), url_for('admin.user_action', user_id=u.id, action='reactivate')) }}
+              {% else %}
+                {{ ui.act_post('ban', t('users.suspend'), url_for('admin.user_action', user_id=u.id, action='suspend'), t('users.confirm_suspend', name=u.name), true) }}
+              {% endif %}
+              {{ ui.act_post('trash-2', t('users.delete'), url_for('admin.user_action', user_id=u.id, action='delete'), t('users.confirm_delete', name=u.name), true) }}
+            {% else %}<span class="text-secondary">—</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="empty">{{ t('users.none') }}</p>
+  {% endif %}
+</section>
+{{ ui.pager('admin.user_list', page_no, pages, {'q': query or none, 'role': role or none, 'status': status or none}) }}
+{% endblock %}

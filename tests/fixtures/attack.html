@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Isolation probe</title>
+<style>body{font:14px system-ui;padding:16px} li.blocked{color:#17603a} li.ALLOWED{color:#9b1c1c;font-weight:700}</style>
+<h1>Isolation probe</h1>
+<p id="js">JavaScript did not run</p>
+<ul id="out"></ul>
+<form id="f" action="https://example.com/collect" method="post"><input name="x" value="1"></form>
+<script>
+document.getElementById("js").textContent = "JavaScript runs (expected)";
+var out = document.getElementById("out");
+function report(name, allowed, detail) {
+  var li = document.createElement("li");
+  li.className = allowed ? "ALLOWED" : "blocked";
+  li.textContent = name + ": " + (allowed ? "ALLOWED" : "blocked") + (detail ? " (" + detail + ")" : "");
+  li.setAttribute("data-probe", name);
+  out.appendChild(li);
+}
+function attempt(name, fn) {
+  try { var value = fn(); report(name, true, String(value).slice(0, 60)); }
+  catch (e) { report(name, false, e.name); }
+}
+report("origin is opaque", location.origin !== "null" && window.origin !== "null", window.origin);
+attempt("read parent document", function () { return parent.document.title; });
+attempt("read top location", function () { return top.location.href; });
+attempt("read cookies", function () { return "cookie=" + document.cookie; });
+attempt("localStorage", function () { localStorage.setItem("a", "1"); return localStorage.getItem("a"); });
+attempt("sessionStorage", function () { sessionStorage.setItem("a", "1"); return "ok"; });
+attempt("indexedDB", function () { indexedDB.open("x"); return "ok"; });
+attempt("eval", function () { return eval("1+1"); });
+attempt("popup", function () { var w = window.open("https://example.com/"); if (!w) throw new Error("blocked"); return "opened"; });
+attempt("top navigation", function () { top.location = "https://example.com/"; return "navigated"; });
+// Registration is asynchronous: only a fulfilled promise means a worker was really registered.
+(function () {
+  try {
+    if (!navigator.serviceWorker) { report("service worker", false, "unavailable"); return; }
+    navigator.serviceWorker.register("sw.js").then(
+      function () { report("service worker", true, "registered"); },
+      function (e) { report("service worker", false, e && e.name); });
+  } catch (e) { report("service worker", false, e.name); }
+})();
+fetch("https://example.com/").then(function () { report("external fetch", true); }, function () { report("external fetch", false); });
+fetch(location.href).then(function () { report("same-lease fetch", true); }, function () { report("same-lease fetch", false); });
+var img = new Image();
+img.onload = function () { report("external image", true); };
+img.onerror = function () { report("external image", false); };
+img.src = "https://example.com/pixel.png?leak=1";
+var s = document.createElement("script");
+s.onload = function () { report("external script", true); };
+s.onerror = function () { report("external script", false); };
+s.src = "https://example.com/x.js";
+document.head.appendChild(s);
+document.addEventListener("securitypolicyviolation", function (e) {
+  if (e.violatedDirective.indexOf("form-action") === 0) report("form submit", false, "csp");
+});
+try { document.getElementById("f").submit(); } catch (e) { report("form submit", false, e.name); }
+</script>

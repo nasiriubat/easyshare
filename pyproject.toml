@@ -1,0 +1,41 @@
+[project]
+name = "easyshare"
+version = "0.1.0"
+description = "Self-hosted publishing of static HTML apps, sites and documents with access control"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.0",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "argon2-cffi>=23.1",
+    "pyotp>=2.9",
+    "cryptography>=42",
+    "segno>=1.6",
+    "gunicorn>=22",
+    "pillow>=13.0.0",
+    "pyyaml>=6.0.4",
+]
+
+[project.scripts]
+easyshare = "easyshare.cli:main"
+easyshare-mcp = "easyshare.mcp_server:main"
+
+[project.optional-dependencies]
+mcp = [
+    "mcp>=1.2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["easyshare"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

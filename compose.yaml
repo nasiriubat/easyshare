@@ -1,0 +1,90 @@
+# Run Easy Share on your own machine (http on loopback, for trying it out).
+#   cp .env.example .env        # set EASYSHARE_ADMIN_EMAIL and EASYSHARE_ADMIN_PASSWORD
+#   docker compose up -d --build
+# Then open http://localhost:8000
+# For a server with HTTPS use compose.prod.yaml (see docs/deployment.md).
+
+x-easyshare: &easyshare
+  image: easyshare:local
+  env_file: .env
+  environment:
+    EASYSHARE_DATA_DIR: /data
+    EASYSHARE_ENV_FILE: /data/easyshare.env
+  volumes:
+    - easyshare-data:/data
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  setup:
+    <<: *easyshare
+    build: .  # the other services reuse this image
+    command: setup
+    restart: "no"
+
+  web:
+    <<: *easyshare
+    command: web
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  content:
+    <<: *easyshare
+    command: content
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/healthz', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Word document previews (optional): docker compose --profile docx up -d --build
+  worker:
+    <<: *easyshare
+    profiles: [docx]
+    command: worker
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    volumes:
+      - easyshare-data:/data
+      - easyshare-convert:/data/convert
+
+  converter:
+    profiles: [docx]
+    build: ./deploy/converter
+    image: easyshare-converter:local
+    restart: unless-stopped
+    network_mode: none          # no network at all
+    read_only: true
+    tmpfs:
+      - /tmp:size=768m,uid=10001,gid=10001
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 256
+    volumes:
+      - easyshare-convert:/work   # the only thing it can see: documents waiting and results
+
+volumes:
+  easyshare-convert:
+  easyshare-data:
