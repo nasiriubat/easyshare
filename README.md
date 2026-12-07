@@ -1,6 +1,12 @@
 # Easy Share
 
+[![CI](https://github.com/nasiriubat/easyshare/actions/workflows/ci.yml/badge.svg)](https://github.com/nasiriubat/easyshare/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
+
 Share HTML pages, small websites, PDFs and images through links you control.
+
+![The overview page: what needs attention, recent files and this week's numbers](docs/screenshots/overview.png)
 
 Easy Share is a small self-hosted server. You upload a file, it stays private, and you
 hand out links that are protected by a PIN, limited to named email addresses, or public
@@ -10,6 +16,10 @@ and take access away at any time.
 It exists because "nobody will guess this URL" is not access control. Dashboards,
 reports and prototypes exported as HTML tend to end up on public static hosting; Easy Share
 gives them the same convenience with a real gate in front.
+
+| A file, with its live preview | What a recipient sees |
+|---|---|
+| ![File page with tabs and a live preview](docs/screenshots/file-page.png) | ![The viewer a recipient gets, with a watermark](docs/screenshots/recipient-viewer.png) |
 
 ## What it does
 
@@ -58,7 +68,7 @@ Read [SECURITY.md](SECURITY.md) for what Easy Share does and does not protect ag
 ## Quick start with Docker
 
 ```sh
-git clone <your fork or this repository> easyshare && cd easyshare
+git clone https://github.com/nasiriubat/easyshare.git && cd easyshare
 cp .env.example .env
 # edit .env: set EASYSHARE_ADMIN_EMAIL and EASYSHARE_ADMIN_PASSWORD (12+ characters)
 docker compose up -d --build
@@ -159,26 +169,39 @@ becomes public without an explicit flag and the `shares:public` scope. Set
 
 ## Status
 
-Version 0.1. Everything in the design document `EasyShare-PRD.md` is implemented and
-covered by an automated test suite.
+Version 0.1, the first public release. It is used and tested, but young: read the limits
+below before you rely on it.
 
 What has been verified, and how:
 
-- **Automated tests** cover authorization, the recipient gate, uploads, isolation headers,
-  the API and every security fix.
+- **Automated tests** (242) cover authorization, the recipient gate, uploads, isolation
+  headers, the API, the MCP server and every security fix. They run on each push.
+- **End-to-end walkthrough** in a real browser, as an administrator, a publisher and a
+  recipient: every page and every kind of link, the REST API (all 33 operations) and the
+  MCP server (all 11 tools) against a running install.
 - **Isolation in real browsers**: a hostile test page (`tests/fixtures/attack.html`) is
   blocked on all 15 escape attempts in Chromium, Firefox and WebKit
   (`tests/browser/isolation_check.py`).
 - **Production stack**: `compose.prod.yaml` has been run with Caddy and HTTPS on two
   local host names. It has not yet been run on a public server with public DNS and
   Let's Encrypt certificates, so treat your first deploy as the test.
-- **Accessibility**: an automated audit (axe, WCAG 2.2 AA rules) reports no violations on
-  20 pages in light and dark theme. It has not been tested with a screen reader.
+- **Accessibility**: an automated audit (axe) reports no violations on the application's
+  own admin pages. The bundled API reference (Swagger UI) has contrast issues of its own,
+  and nothing has been tested with a screen reader yet.
 - **Code review**: three independent code reviews, findings fixed. This is **not** a
   professional security audit; get one before trusting it with highly sensitive material.
 - **Email** has been tested against a fake mail sender, not a range of real mail servers.
 
-See [SECURITY.md](SECURITY.md) for the threat model.
+Not there yet, and good places to help:
+
+- Thumbnails for pictures and documents (lists show a type icon)
+- An option to strip location data from photos on upload
+- A package on PyPI and a published Docker image
+- Storage on S3-compatible services (files live on the local disk)
+- More languages (English and Finnish are included)
+
+See [SECURITY.md](SECURITY.md) for the threat model, [docs/design.md](docs/design.md) for
+the design document and [tracker.md](tracker.md) for the state of every feature.
 
 ## Development
 
@@ -192,6 +215,17 @@ SQLAlchemy, SQLite, server-rendered pages and a little vanilla JavaScript. No No
 step, no Redis, no external services. Site settings (name, logo, colours, policy
 switches) and languages are edited in the browser; server settings live in `.env`.
 
+## Contributing
+
+Bug reports, ideas, translations and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+
+- Found a bug or have an idea? [Open an issue](https://github.com/nasiriubat/easyshare/issues/new/choose).
+- Found a security problem? Do **not** open an issue; follow [SECURITY.md](SECURITY.md).
+- Want to translate? Add a language in the browser under **Languages**, export it, and
+  send the file as a pull request.
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Easy Share bundles Bootstrap, Lucide icons, PDF.js and Swagger UI, each
+under its own open-source licence.

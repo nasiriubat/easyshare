@@ -2,8 +2,8 @@
 
 ## Reporting a problem
 
-Please do not open a public issue for a vulnerability. Use the repository's private
-"Report a vulnerability" form (Security tab), or contact the maintainer privately. You
+Please do not open a public issue for a vulnerability. Use the private
+["Report a vulnerability" form](https://github.com/nasiriubat/easyshare/security/advisories/new) on GitHub. You
 will get an answer within a week. Only the latest release is supported.
 
 ## What Easy Share protects

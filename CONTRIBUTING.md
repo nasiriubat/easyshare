@@ -1,7 +1,13 @@
 # Contributing
 
 Thanks for helping. Bug reports, translations and small focused pull requests are all
-welcome.
+welcome. By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).
+
+- **Bugs and ideas:** [open an issue](https://github.com/nasiriubat/easyshare/issues/new/choose). Say what you did, what
+  you expected and what happened.
+- **Security problems:** not in an issue. See [SECURITY.md](SECURITY.md).
+- **Bigger changes:** open an issue first so we can agree on the approach before you
+  spend time on it.
 
 ## Setup
 
@@ -60,5 +66,10 @@ Copy `easyshare/locales/en.json` to a new file named with the language code (for
 
 ## Pull requests
 
-Describe what changes for the person using Easy Share, say how you tested it, and keep one
-topic per pull request.
+1. Fork the repository and create a branch from `main`.
+2. Make the change, with a test (see the ground rules above).
+3. Run `uv run pytest`. The same suite runs on GitHub for every pull request.
+4. Open the pull request. Describe what changes for the person using Easy Share, say how
+   you tested it, and keep one topic per pull request.
+
+Contributions are accepted under the project's [MIT licence](LICENSE).

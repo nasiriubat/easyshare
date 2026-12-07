@@ -16,7 +16,7 @@ setup; Word files can still be shared for download.
 ```sh
 sudo useradd --system --home-dir /opt/easyshare --shell /usr/sbin/nologin easyshare
 sudo mkdir -p /opt/easyshare /var/lib/easyshare /etc/easyshare
-sudo git clone <repository> /opt/easyshare
+sudo git clone https://github.com/nasiriubat/easyshare.git /opt/easyshare
 cd /opt/easyshare && sudo uv sync --frozen --no-dev
 sudo chown -R easyshare:easyshare /var/lib/easyshare
 sudo chmod 700 /var/lib/easyshare

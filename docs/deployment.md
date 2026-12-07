@@ -18,7 +18,7 @@ sign in on. Easy Share refuses to start if they are the same.
 ## Steps
 
 ```sh
-git clone <repository> easyshare && cd easyshare
+git clone https://github.com/nasiriubat/easyshare.git && cd easyshare
 cp .env.example .env
 ```
 
@@ -101,7 +101,7 @@ the profile is not running, Word files stay at "preview is being prepared".
 The MCP server runs where the agent runs, not on the Easy Share server:
 
 ```sh
-git clone <repository> easyshare && cd easyshare
+git clone https://github.com/nasiriubat/easyshare.git && cd easyshare
 uv sync --extra mcp        # or: pip install ".[mcp]"
 EASYSHARE_URL=https://share.example.org EASYSHARE_API_TOKEN=es_... uv run easyshare-mcp
 ```

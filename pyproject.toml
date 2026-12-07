@@ -4,6 +4,14 @@ version = "0.1.0"
 description = "Self-hosted publishing of static HTML apps, sites and documents with access control"
 readme = "README.md"
 license = "MIT"
+keywords = ["file sharing", "self-hosted", "access control", "html", "flask"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: Flask",
+    "Intended Audience :: System Administrators",
+    "Programming Language :: Python :: 3",
+    "Topic :: Communications :: File Sharing",
+]
 requires-python = ">=3.11"
 dependencies = [
     "flask>=3.0",
@@ -17,6 +25,12 @@ dependencies = [
     "pillow>=13.0.0",
     "pyyaml>=6.0.4",
 ]
+
+[project.urls]
+Homepage = "https://github.com/nasiriubat/easyshare"
+Documentation = "https://github.com/nasiriubat/easyshare#readme"
+Issues = "https://github.com/nasiriubat/easyshare/issues"
+Changelog = "https://github.com/nasiriubat/easyshare/blob/main/CHANGELOG.md"
 
 [project.scripts]
 easyshare = "easyshare.cli:main"

@@ -1,7 +1,7 @@
 # Easy Share tracker
 
 Status values: **done**, **doing**, **not done**. "Done" means the code exists and its tests pass.
-Spec: [EasyShare-PRD.md](EasyShare-PRD.md). Totals: 98 done, 0 partly done, 2 not done.
+Spec: [docs/design.md](docs/design.md). Totals: 99 done, 0 partly done, 2 not done.
 
 ## Foundation
 
@@ -15,7 +15,7 @@ Spec: [EasyShare-PRD.md](EasyShare-PRD.md). Totals: 98 done, 0 partly done, 2 no
 | Local Bootstrap, icons, Swagger UI, PDF.js (no CDN) | done |  |
 | Admin shell: sidebar, light/dark/system theme | done | No icon beside the site name |
 | CLI: `init`, `migrate`, `doctor`, `serve`, `worker`, `cleanup`, `backup`, `restore` | done |  |
-| Tests and CI workflow | done | 242 tests pass locally; the CI workflow has not run on GitHub yet |
+| Tests and CI workflow | done | 242 tests pass locally; the same suite runs on GitHub for every push and passes there |
 
 ## Accounts
 
@@ -140,7 +140,8 @@ Spec: [EasyShare-PRD.md](EasyShare-PRD.md). Totals: 98 done, 0 partly done, 2 no
 | Backup and restore commands | done | Verified inside Docker |
 | Cleanup command (also runs on each Docker start) | done |  |
 | Health endpoints | done |  |
-| README, SECURITY, CONTRIBUTING, CHANGELOG | done |  |
+| README, SECURITY, CONTRIBUTING, CHANGELOG | done | README has screenshots (made-up demo data) and a list of open areas for contributors |
+| Code of conduct, issue and pull request templates, package links | done |  |
 | Independent code security review | done | Three rounds, no critical or high findings. Round 1: 3 medium, 5 low. Round 2: 1 medium, 5 low. Round 3: 1 medium, 10 low. All fixed with tests except three low items that are documented instead (see below) |
 | Real-browser isolation test in Chromium, Firefox, WebKit | done | `tests/browser/isolation_check.py` |
 | Automated accessibility audit | done | axe on 28 admin pages: no violations in Easy Share's own pages. The bundled Swagger reference on the API page has contrast and label issues of its own |
