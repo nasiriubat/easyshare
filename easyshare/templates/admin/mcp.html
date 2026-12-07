@@ -9,7 +9,7 @@
   <ol class="steps">
     <li>{{ t('mcp.step_token') }} <a href="{{ url_for('manage.api_page') }}">{{ t('mcp.step_token_link') }}</a></li>
     <li>{{ t('mcp.step_install') }}
-      <pre class="code-block" id="mcp-install">git clone &lt;repository&gt; easyshare &amp;&amp; cd easyshare
+      <pre class="code-block" id="mcp-install">git clone https://github.com/nasiriubat/easyshare.git &amp;&amp; cd easyshare
 uv sync --extra mcp</pre></li>
     <li>{{ t('mcp.step_config') }}
       <pre class="code-block" id="mcp-config">{{ config }}</pre>
