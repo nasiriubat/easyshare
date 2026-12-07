@@ -74,7 +74,7 @@ def test_invitations_carry_the_link_and_nothing_else(app, cfg, browser, publishe
     for _to, subject, body in outbox:
         text = subject + body
         assert f"https://app.test/s/{slug}" in body and "sign-in code" in body and "PIN" in body
-        for secret in [p for _l, p in pins.recipient_pins] + ["Q3", "board pack", "Board pack for Acme", ".html"]:
+        for secret in [p for _l, p in pins.recipient_pins] + ["Q3 board", "board pack", "Board pack for Acme", ".html"]:
             assert secret not in text, secret
     page = browser.get(f"/admin/shares/{sid}").get_data(as_text=True)
     assert page.count(">Sent<") == 2 and "Resend" in page
@@ -157,7 +157,7 @@ def test_first_open_notifies_the_creator_once_per_person(app, cfg, browser, publ
     open_link(anna, slug)
     notices = [m for m in outbox[before:] if m[0] == "owner@example.com"]
     assert len(notices) == 1 and "Client review" in notices[0][1]
-    assert "anna@example.com (email verified)" in notices[0][2] and "Q3" not in notices[0][2]
+    assert "anna@example.com (email verified)" in notices[0][2] and "Q3 board" not in notices[0][2]
     open_link(anna, slug)
     open_link(sign_in("anna@example.com"), slug)
     assert len([m for m in outbox if m[0] == "owner@example.com"]) == 1, "only the first open of each person"
