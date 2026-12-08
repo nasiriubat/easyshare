@@ -870,5 +870,11 @@
   "overview.count_all": "All files",
   "overview.count_pages": "Web pages",
   "overview.count_images": "Images",
-  "overview.count_documents": "PDF and Word"
+  "overview.count_documents": "PDF and Word",
+  "shares.filter_via": "Filter by where the link was made",
+  "shares.via_column": "Made with",
+  "shares.via.all": "All",
+  "shares.via.app": "App",
+  "shares.via.api": "API",
+  "shares.via.mcp": "MCP"
 }

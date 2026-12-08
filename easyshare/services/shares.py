@@ -264,10 +264,15 @@ def parse_recipients(text: str, require_email: bool) -> list[str]:
     return entries
 
 
+VIA = ("app", "api", "mcp")
+
+
 def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifact] = None,
-           folder: Optional[Folder] = None) -> tuple[Share, Reveal]:
+           folder: Optional[Folder] = None, via: str = "app") -> tuple[Share, Reveal]:
     if (artifact is None) == (folder is None):
         raise ValueError("exactly one target")
+    if via not in VIA:
+        raise ValueError("unknown origin")
     owner_id = artifact.owner_id if artifact else folder.owner_id
     if actor.role not in ("owner", "admin") and owner_id != actor.id:
         raise PermissionDenied()
@@ -340,6 +345,7 @@ def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifa
         public_confirmed_at=now if data.mode == "public" else None,
         notify_first=bool(data.notify_first),
         watermark_json='{"enabled": true}' if data.watermark else None,
+        created_via=via,
     )
     db.add(share)
     db.flush()
@@ -421,7 +427,8 @@ def edit(actor: User, share: Share, data: ShareUpdate) -> None:
     audit.record("share.updated", actor_user_id=actor.id, share_id=share.id, artifact_id=share.artifact_id)
 
 
-def duplicate(actor: User, cfg: Config, share: Share, confirm_public: bool = False) -> tuple[Share, "Reveal"]:
+def duplicate(actor: User, cfg: Config, share: Share, confirm_public: bool = False,
+              via: str = "app") -> tuple[Share, "Reveal"]:
     """A new link to the same target with the same settings and recipient list. It gets
     its own address and its own PINs; sessions and codes of the original are not carried
     over. Duplicating a public link is a new public link, so it needs confirmation."""
@@ -438,7 +445,7 @@ def duplicate(actor: User, cfg: Config, share: Share, confirm_public: bool = Fal
         notify_first=share.notify_first, watermark=watermark_on(share),
         fixed_version_id=share.fixed_version_id)  # the copy serves the same version, not a newer one
     return create(actor, cfg, data, artifact=share.artifact if share.artifact_id else None,
-                  folder=share.folder if share.folder_id else None)
+                  folder=share.folder if share.folder_id else None, via=via)
 
 
 def _require(actor: User, share: Share) -> None:

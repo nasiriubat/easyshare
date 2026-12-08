@@ -870,5 +870,11 @@
   "overview.count_all": "Kaikki tiedostot",
   "overview.count_pages": "Verkkosivut",
   "overview.count_images": "Kuvat",
-  "overview.count_documents": "PDF ja Word"
+  "overview.count_documents": "PDF ja Word",
+  "shares.filter_via": "Suodata sen mukaan, missä linkki luotiin",
+  "shares.via_column": "Luotu",
+  "shares.via.all": "Kaikki",
+  "shares.via.app": "Sovellus",
+  "shares.via.api": "API",
+  "shares.via.mcp": "MCP"
 }

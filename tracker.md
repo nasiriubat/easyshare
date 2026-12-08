@@ -89,7 +89,7 @@ Spec: [docs/design.md](docs/design.md). Totals: 99 done, 0 partly done, 2 not do
 | Custom addresses | done |  |
 | Folder links | done | PRD FR-09. Direct files only, not subfolders |
 | QR code (SVG and PNG) | done |  |
-| All-links page | done | Search, state filter, 25 per page on the server |
+| All-links page | done | Search, state filter, and a filter by where the link was made (All, App, API, MCP) with counts; 25 per page on the server |
 | Email invitations with delivery status and resend | done | Sent on a background thread, not a durable queue: a restart mid-send loses that batch (shown as "Sending"; resend works) |
 | First-opened notification | done | Once per person; once per link for anonymous and shared-PIN viewers |
 

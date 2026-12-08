@@ -50,6 +50,7 @@ SCHEMAS = {
         "version_policy": {"type": "string", "enum": ["fixed", "latest"]}, "fixed_version_id": {**_ID, "nullable": True},
         "viewing_mode": {"type": "string", "enum": ["preview", "preview_download", "download"]},
         "starts_at": _TIME, "expires_at": _TIME, "recipient_count": {"type": "integer"}, "created_at": _TIME,
+        "created_via": {"type": "string", "enum": ["app", "api", "mcp"], "description": "Where the link was made."},
         "watermark": {"type": "boolean"}, "notify_first": {"type": "boolean"}}},
     "LinkUpdate": {"type": "object", "description": "Send only what should change. Who can open a link is fixed at creation.",
                    "properties": {"label": {"type": "string"},
@@ -201,7 +202,9 @@ def build(server_url: str) -> dict:
                         tag="Links", body=_json(_ref("LinkCreate")),
                         description="Shows every published file in the folder, including files added later."),
         },
-        "/shares": {"get": _op("List all links you manage", "shares:read", _list("Link"), paged=True, tag="Links")},
+        "/shares": {"get": _op("List all links you manage", "shares:read", _list("Link"), paged=True, tag="Links", params=[
+            {"name": "created_via", "in": "query", "required": False, "schema": {"type": "string", "enum": ["app", "api", "mcp"]},
+             "description": "Only links made in the web app, by the REST API, or by an agent through MCP."}])},
         "/shares/{share_id}": {
             "get": _op("Get a link", "shares:read", _ref("Link"), params=[SHARE], tag="Links"),
             "patch": _op("Change a link's settings", "shares:write", _ref("Link"), params=[SHARE], tag="Links",

@@ -272,6 +272,7 @@ class Share(Timestamps, Base):
         CheckConstraint("folder_id IS NULL OR version_policy = 'latest'", name="ck_shares_folder_latest"),
         CheckConstraint("(mode IN ('pin', 'email_pin')) = (pin_strategy IS NOT NULL)", name="ck_shares_pin_mode"),
         CheckConstraint("(version_policy = 'fixed') = (fixed_version_id IS NOT NULL)", name="ck_shares_fixed"),
+        CheckConstraint("created_via IN ('app', 'api', 'mcp')", name="ck_shares_created_via"),
         Index("ix_shares_artifact", "artifact_id"),
         Index("ix_shares_folder", "folder_id"),
     )
@@ -300,6 +301,8 @@ class Share(Timestamps, Base):
     # Bumped whenever credentials or the URL change; older viewer sessions stop working.
     generation: Mapped[int] = mapped_column(Integer, default=1)
     notify_first: Mapped[bool] = mapped_column(default=False)
+    # Where the link was made: in the web app, by a REST API call, or by an agent through MCP.
+    created_via: Mapped[str] = mapped_column(String(8), default="app", server_default="app")
     public_confirmed_at: Mapped[Optional[datetime]] = mapped_column()
     first_opened_at: Mapped[Optional[datetime]] = mapped_column()
 

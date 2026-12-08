@@ -184,3 +184,34 @@ def test_client_refuses_plain_http_elsewhere_and_never_follows_redirects():
     server.server_close()
     assert error.value.status == 302
     assert [path for path, _auth in seen] == ["/api/v1/files?limit=25&offset=0"], "the redirect target was never requested"
+
+
+def test_links_remember_where_they_were_made_and_the_list_filters_on_it(app, cfg, agent, browser):
+    from .test_api import Api, new_file
+    from .test_shares import make_share
+
+    api = Api(app, agent.token)
+    fid, _ = new_file(api)
+    make_share(app, cfg, aid=fid, label="Made in the app")
+    by_api = api.post(f"/files/{fid}/shares", json={"label": "Made by a script", "mode": "pin", "pin_strategy": "shared"})
+    assert by_api.status_code == 201 and by_api.get_json()["link"]["created_via"] == "api"
+    by_agent = mcp.create_share_link(agent, "Made by an agent", "pin", artifact_id=fid, pin_strategy="shared")
+    assert by_agent["link"]["created_via"] == "mcp"
+    copy = api.post(f"/shares/{by_agent['link']['id']}/duplicate", json={})
+    assert copy.get_json()["link"]["created_via"] == "api", "a copy belongs to whoever made the copy"
+
+    listed = api.get("/shares?created_via=mcp").get_json()["items"]
+    assert [link["label"] for link in listed] == ["Made by an agent"]
+    assert api.get("/shares?created_via=fax").status_code == 422
+
+    browser.login("owner@example.com")
+    everything = browser.get("/admin/shares").get_data(as_text=True)
+    assert all(name in everything for name in ("Made in the app", "Made by a script", "Made by an agent"))
+    for via, shown, hidden in (("app", "Made in the app", "Made by an agent"), ("mcp", "Made by an agent", "Made by a script"),
+                               ("api", "Made by a script", "Made in the app")):
+        page = browser.get(f"/admin/shares?via={via}").get_data(as_text=True)
+        assert shown in page and hidden not in page, via
+        assert f'via={via}" aria-current="true"' in page
+    assert "Made in the app" in browser.get("/admin/shares?via=nonsense").get_data(as_text=True)
+    searched = browser.get("/admin/shares?q=script&via=api").get_data(as_text=True)
+    assert "Made by a script" in searched and "Copy of" not in searched

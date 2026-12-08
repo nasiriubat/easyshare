@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Links remember where they were made (app, REST API or MCP). The Share links page can filter on it, the API returns `created_via` and accepts `GET /shares?created_via=`. Existing links are labelled from the activity log during the upgrade.
+
 ## 0.1.0
 
 First release.
