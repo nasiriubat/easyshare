@@ -14,6 +14,8 @@
       {% if share.mode == 'public' %}<input type="hidden" name="confirm_public" value="1">{% endif %}
       <button class="btn btn-outline-secondary">{{ icon('copy') }}{{ t('shares.duplicate') }}</button>
     </form>
+    {% elif share.artifact is not none and share.artifact.trashed_at is not none %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('manage.trash') }}">{{ icon('trash-2') }}{{ t('nav.trash') }}</a>
     {% else %}
     <form method="post" action="{{ url_for('shares.action', share_id=share.id, action='restore') }}" data-confirm="{{ t('shares.confirm_restore_public' if share.mode == 'public' else 'shares.confirm_restore', label=share.label) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -24,6 +26,9 @@
   </div>
 </div>
 
+{% if share.artifact is not none and share.artifact.trashed_at is not none %}
+<div class="alert alert-warning d-flex gap-2 align-items-start" role="status">{{ icon('info') }}<div>{{ t('shares.error.file_deleted') }}</div></div>
+{% endif %}
 <section class="panel" aria-labelledby="link-heading">
   <h2 id="link-heading" class="panel-title">{{ t('shares.link') }}</h2>
   <div class="input-group mb-3">

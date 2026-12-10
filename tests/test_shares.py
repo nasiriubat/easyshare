@@ -189,6 +189,19 @@ def test_rows_show_opens_restore_and_where_you_are(app, cfg, browser, published)
     assert f'href="/admin/files/{published}"' in trail and '<span aria-current="page">Board</span>' in trail
 
 
+def test_link_of_a_deleted_file_says_so_and_cannot_be_restored(app, cfg, browser, published):
+    sid, _slug, _ = make_share(app, cfg, published, label="Board")
+    browser.post(f"/admin/files/{published}/trash", form_page="/admin/files/")
+    listing = browser.get("/admin/shares").get_data(as_text=True)
+    assert "File deleted" in listing and f'action="/admin/shares/{sid}/restore"' not in listing
+    link_page = browser.get(f"/admin/shares/{sid}").get_data(as_text=True)
+    assert "no longer exists" in link_page and f'action="/admin/shares/{sid}/restore"' not in link_page
+    answer = browser.post(f"/admin/shares/{sid}/restore", form_page=f"/admin/shares/{sid}", follow_redirects=True).get_data(as_text=True)
+    assert "no longer exists" in answer
+    with app.app_context():
+        assert db.get(Share, sid).revoked_at is not None, "still revoked"
+
+
 def test_breadcrumb_of_a_file_in_a_folder_passes_through_the_folder(browser, folder):
     inside = browser.get(f"/admin/files/{folder['inside.html']}").get_data(as_text=True)
     assert f'href="/admin/folders/{folder["folder"]}"' in inside.split('class="crumbs"')[1].split("</nav>")[0]

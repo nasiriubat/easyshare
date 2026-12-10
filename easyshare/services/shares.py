@@ -482,6 +482,8 @@ def restore(actor: User, cfg: Config, share: Share, confirm_public: bool = False
     _require(actor, share)
     if share.revoked_at is None:
         return
+    if share.artifact is not None and share.artifact.trashed_at is not None:
+        raise ValidationError("shares.error.file_deleted")
     if share.mode == "public":
         if not public_allowed(cfg):
             raise ValidationError("shares.error.public_disabled")
