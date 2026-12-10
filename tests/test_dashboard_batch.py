@@ -185,7 +185,9 @@ def test_overview_is_an_action_centre_scoped_to_the_user(app, cfg, browser, owne
     for _ in range(3):
         Browser(app).get(f"/s/{slug}", follow_redirects=True)
     browser.login("owner@example.com")
-    upload(browser, "waiting.html", PAGE)   # stays a draft
+    waiting = artifact_id(upload(browser, "waiting.html", PAGE))
+    browser.post(f"/admin/files/{waiting}/versions", {"file": (io.BytesIO(PAGE), "waiting-2.html")},
+                 form_page=f"/admin/files/{waiting}", content_type="multipart/form-data")   # a newer draft waits
     with app.app_context():
         from easyshare.models import User
         boss = db.scalar(select(User).where(User.role == "owner"))

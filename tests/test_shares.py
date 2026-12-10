@@ -13,7 +13,7 @@ from easyshare.config import Config
 from easyshare.content import create_content_app
 from easyshare.db import db
 from easyshare.models import ActivityEvent, Artifact, Folder, OtpChallenge, Recipient, Session, Share, User
-from easyshare.services import PermissionDenied, ValidationError, artifacts, folders, shares
+from easyshare.services import PermissionDenied, ValidationError, artifacts, folders, shares, uploads
 
 from .conftest import APP, Browser
 from .test_files import CONTENT, artifact_id, upload
@@ -117,12 +117,65 @@ def test_create_pin_link_through_the_form(app, browser, published):
     assert "Private" not in browser.get(f"/admin/files/{published}").get_data(as_text=True).split("</h1>")[1][:400]
 
 
-def test_draft_file_cannot_be_shared(app, cfg, browser, owner):
-    browser.login("owner@example.com")
-    aid = artifact_id(upload(browser, "draft.html", SECRET_PAGE))
+def test_draft_file_cannot_be_shared(app, cfg, folder):
     with pytest.raises(ValidationError) as error:
-        make_share(app, cfg, aid)
+        make_share(app, cfg, folder["draft.html"])
     assert error.value.key == "shares.error.not_published"
+
+
+def test_upload_into_a_shared_folder_stays_a_draft(app, cfg, browser, folder):
+    """Publishing would add the file to the folder's link, so that stays the owner's decision."""
+    _sid, slug, reveal = make_share(app, cfg, folder_id=folder["folder"], label="Folder link")
+    response = upload(browser, "late.html", b"<h1>LATE</h1>", folder_id=folder["folder"])
+    aid = artifact_id(response)
+    with app.app_context():
+        assert db.get(Artifact, aid).current_version_id is None
+    page = browser.get(f"/admin/files/{aid}").get_data(as_text=True)
+    assert "is a draft" in page and f"/admin/files/{aid}/shares/new" not in page
+    visitor = Browser(app)
+    enter_pin(visitor, slug, reveal.shared_pin)
+    assert "late" not in open_link(visitor, slug).get_data(as_text=True)
+
+
+def test_revoked_link_can_be_restored(app, cfg, browser, published):
+    sid, slug, reveal = make_share(app, cfg, published)
+    visitor = Browser(app)
+    enter_pin(visitor, slug, reveal.shared_pin)
+    assert 'name="pin"' not in open_link(visitor, slug).get_data(as_text=True)
+    browser.post(f"/admin/shares/{sid}/revoke", form_page=f"/admin/shares/{sid}")
+    assert open_link(visitor, slug).status_code == 404
+    assert "Restore link" in browser.get(f"/admin/shares/{sid}").get_data(as_text=True)
+
+    browser.post(f"/admin/shares/{sid}/restore", form_page=f"/admin/shares/{sid}")
+    with app.app_context():
+        assert db.get(Share, sid).revoked_at is None and shares.state(db.get(Share, sid), cfg) == "active"
+    again = open_link(visitor, slug)
+    assert again.status_code == 200 and 'name="pin"' in again.get_data(as_text=True), \
+        "a viewer from before the revocation passes the gate again"
+    fresh = Browser(app)
+    enter_pin(fresh, slug, reveal.shared_pin)
+    opened = open_link(fresh, slug)
+    assert opened.status_code == 200 and 'name="pin"' not in opened.get_data(as_text=True), "same address, same PIN"
+
+    # A public link comes back only with the public confirmation.
+    pid, _slug, _ = make_share(app, cfg, published, mode="public", label="Open")
+    with app.app_context():
+        actor = db.scalar(select(User).where(User.role == "owner"))
+        shares.revoke(actor, db.get(Share, pid))
+        with pytest.raises(ValidationError) as error:
+            shares.restore(actor, cfg, db.get(Share, pid))
+        assert error.value.key == "shares.error.public_confirm"
+        shares.restore(actor, cfg, db.get(Share, pid), confirm_public=True)
+        assert db.get(Share, pid).revoked_at is None
+
+
+def test_link_name_defaults_to_the_target_name(app, cfg, browser, published):
+    form = browser.get(f"/admin/files/{published}/shares/new").get_data(as_text=True)
+    assert 'name="label" value="Q3 board pack"' in form, "the form suggests a name"
+    first, _slug, _ = make_share(app, cfg, published, label="")
+    second, _slug, _ = make_share(app, cfg, published, label="   ")
+    with app.app_context():
+        assert [db.get(Share, sid).label for sid in (first, second)] == ["Q3 board pack", "Q3 board pack (2)"]
 
 
 @pytest.mark.parametrize(
@@ -135,7 +188,7 @@ def test_draft_file_cannot_be_shared(app, cfg, browser, owner):
         ({"mode": "email", "recipients": "not-an-email"}, "shares.error.bad_recipient"),
         ({"mode": "email", "recipients": "a@example.com, A@Example.com"}, "shares.error.duplicate_recipient"),
         ({"mode": "pin", "pin_strategy": "individual"}, "shares.error.recipients_required"),
-        ({"label": ""}, "shares.error.label"),
+        ({"label": "x" * 121}, "shares.error.label"),
         ({"viewing_mode": "everything"}, "shares.error.viewing"),
         ({"slug": "admin"}, "shares.error.slug"),
         ({"slug": "a/b/../c"}, "shares.error.slug"),
@@ -600,15 +653,14 @@ def folder(app, cfg, browser, owner):
     """A folder with one published file, one draft and one file left outside."""
     browser.login("owner@example.com")
     ids = {}
-    for name, body in (("inside.html", b"<h1>INSIDE</h1>"), ("draft.html", b"<h1>DRAFT</h1>"),
-                       ("outside.html", b"<h1>OUTSIDE</h1>")):
-        ids[name] = artifact_id(upload(browser, name, body))
+    for name, body in (("inside.html", b"<h1>INSIDE</h1>"), ("outside.html", b"<h1>OUTSIDE</h1>")):
+        ids[name] = artifact_id(upload(browser, name, body))   # published at upload
     with app.app_context():
         actor = db.merge(owner)
         f = folders.create(actor, "Client pack")
-        for name in ("inside.html", "outside.html"):
-            artifact = db.get(Artifact, ids[name])
-            artifacts.publish(actor, artifact, artifact.versions[0])
+        # A draft, as an upload through the API or into a shared folder is.
+        draft = artifacts.create(actor, "draft", uploads.ingest(cfg, "draft.html", io.BytesIO(b"<h1>DRAFT</h1>")))
+        ids["draft.html"] = draft.id
         for name in ("inside.html", "draft.html"):
             folders.move(actor, cfg, db.get(Artifact, ids[name]), f)
         db.commit()

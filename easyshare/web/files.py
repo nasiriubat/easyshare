@@ -32,7 +32,7 @@ def _artifact(artifact_id: str) -> Artifact:
 
 def _place(artifact: Artifact) -> None:
     """Put a fresh upload into the chosen folder and give it the chosen tags. The file is
-    still an unpublished draft, so this exposes nothing, even in a shared folder."""
+    still an unpublished draft here, so this exposes nothing, even in a shared folder."""
     folder_id = request.form.get("folder_id", "")
     if folder_id:
         folder = folders.get_for(g.user, folder_id)
@@ -42,6 +42,17 @@ def _place(artifact: Artifact) -> None:
     tags = [t for t in request.form.get("tags", "").split(",") if t.strip()]
     if tags:
         artifacts.set_tags(g.user, artifact, tags)
+
+
+def _publish_fresh(artifact: Artifact) -> bool:
+    """Publish the first version of a fresh upload so it can be shared straight away.
+    Publishing by itself exposes nothing: only links do, and a new file has none. The one
+    exception is a folder that is already shared by a link, which lists every published
+    file in it; there the upload stays a draft until its owner publishes it."""
+    if artifact.folder_id and shares.live_folder_links(artifact.folder_id, cfg()):
+        return False
+    artifacts.publish(g.user, artifact, artifact.versions[0], cfg=cfg())
+    return True
 
 
 @bp.errorhandler(PermissionDenied)
@@ -112,12 +123,14 @@ def upload():
                 title = single_name or display.rsplit(".", 1)[0] or display
                 artifact = artifacts.create(g.user, title, ingested, request.form.get("description", ""))
                 _place(artifact)
+                published = _publish_fresh(artifact)
                 db.commit()
             except BaseException:
                 db.rollback()
                 uploads.remove_version_files(cfg(), ingested.storage_key)
                 raise
-            results.append({"name": display, "ok": True, "artifact": artifact, "warnings": ingested.warnings})
+            results.append({"name": display, "ok": True, "artifact": artifact, "warnings": ingested.warnings,
+                            "published": published})
         except ValidationError as exc:
             audit.record("artifact.upload_rejected", result="denied", reason_code=exc.key)
             db.commit()
@@ -125,10 +138,12 @@ def upload():
     if request.headers.get("X-Requested-With") == "fetch":
         # The upload page sends files one at a time and shows each result in its queue.
         return jsonify(results=[
-            {"name": r["name"], "ok": True, "url": url_for("files.detail", artifact_id=r["artifact"].id), "warnings": bool(r["warnings"])}
+            {"name": r["name"], "ok": True, "url": url_for("files.detail", artifact_id=r["artifact"].id),
+             "share_url": url_for("shares.new_for_file", artifact_id=r["artifact"].id) if r["published"] else None,
+             "warnings": bool(r["warnings"])}
             if r["ok"] else {"name": r["name"], "ok": False, "error": r["error"]} for r in results])
     if len(results) == 1 and results[0]["ok"]:
-        flash(_t("upload.created"), "success")
+        flash(_t("upload.created" if results[0]["published"] else "upload.created_draft"), "success")
         return redirect(url_for("files.detail", artifact_id=results[0]["artifact"].id))
     return render_template("admin/upload.html", results=results, max_mb=cfg().max_upload_mb, folder_tree=tree,
                            chosen_folder=request.form.get("folder_id", ""))
@@ -151,12 +166,13 @@ def paste():
             try:
                 artifact = artifacts.create(g.user, form["name"], ingested)
                 _place(artifact)
+                published = _publish_fresh(artifact)
                 db.commit()
             except BaseException:
                 db.rollback()
                 uploads.remove_version_files(cfg(), ingested.storage_key)
                 raise
-            flash(_t("upload.created"), "success")
+            flash(_t("upload.created" if published else "upload.created_draft"), "success")
             return redirect(url_for("files.detail", artifact_id=artifact.id))
         except ValidationError as exc:
             error = _t(exc.key, **exc.params)

@@ -109,6 +109,14 @@
         var slot = item.row.querySelector("[data-row-action]");
         slot.textContent = "";
         slot.appendChild(link);
+        if (result.share_url) {
+          // Straight from the upload to the link form.
+          var share = document.createElement("a");
+          share.className = "btn btn-primary btn-sm ms-2";
+          share.href = result.share_url;
+          share.textContent = text("share");
+          slot.appendChild(share);
+        }
         item.url = result.url;
       } else {
         setState(item, "failed", result && result.error ? result.error : request.status === 413 ? text("too-large") : text("error"));

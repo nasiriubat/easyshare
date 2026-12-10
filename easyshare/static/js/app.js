@@ -116,3 +116,18 @@
     });
   });
 })();
+
+// Show or hide a password field. The button is hidden until this script runs.
+(function () {
+  document.querySelectorAll("[data-reveal]").forEach(function (button) {
+    var field = document.getElementById(button.getAttribute("data-reveal"));
+    if (!field) return;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      var show = field.type === "password";
+      field.type = show ? "text" : "password";
+      button.setAttribute("aria-pressed", show ? "true" : "false");
+      field.focus();
+    });
+  });
+})();

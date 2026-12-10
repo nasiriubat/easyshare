@@ -59,8 +59,9 @@ SCHEMAS = {
                                   "starts_at": {**_TIME, "description": "null removes the start time."},
                                   "watermark": {"type": "boolean"}, "notify_first": {"type": "boolean"},
                                   "confirm_public": {"type": "boolean", "description": "Required to extend the expiry of a public link."}}},
-    "LinkCreate": {"type": "object", "required": ["label", "mode"], "properties": {
-        "label": {"type": "string", "example": "Client review"},
+    "LinkCreate": {"type": "object", "required": ["mode"], "properties": {
+        "label": {"type": "string", "example": "Client review",
+                  "description": "Only its managers see it. Left out, the link is named after the file or folder."},
         "mode": {"type": "string", "enum": ["public", "pin", "email", "email_pin"],
                  "description": "public also needs confirm_public and the shares:public scope."},
         "pin_strategy": {"type": "string", "enum": ["shared", "individual"], "description": "Required for pin and email_pin."},

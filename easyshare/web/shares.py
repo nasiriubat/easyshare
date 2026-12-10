@@ -95,7 +95,7 @@ def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
     if artifact is not None and not artifact.current_version_id:
         flash(_t("shares.error.not_published"), "danger")
         return redirect(back)
-    form, error = dict(DEFAULT_FORM), None
+    form, error = {**DEFAULT_FORM, "label": shares.default_label(artifact, folder)}, None
     chosen = presets.get_for(g.user, request.args.get("preset", "")) if request.args.get("preset") else None
     if chosen is not None:
         form.update(presets.config_of(chosen))  # choices only; recipients and confirmations are never stored
@@ -342,6 +342,9 @@ def action(share_id: str, action: str):
         if action == "revoke":
             shares.revoke(g.user, share)
             flash(_t("shares.revoked"), "success")
+        elif action == "restore":
+            shares.restore(g.user, cfg(), share, confirm_public=request.form.get("confirm_public") == "1")
+            flash(_t("shares.restored"), "success")
         elif action == "rotate-url":
             shares.rotate_url(g.user, share)
             flash(_t("shares.url_rotated"), "success")

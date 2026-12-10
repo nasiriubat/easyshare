@@ -1,20 +1,47 @@
 {% extends "auth/base.html" %}
 {% block title %}{{ t('login.title') }}{% endblock %}
-{% block content %}
-<h1 class="gate-title">{{ t('login.title') }}</h1>
-{{ ui.error_summary(error) }}
-<form method="post" novalidate>
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-  <div class="mb-3">
-    <label class="form-label" for="email">{{ t('field.email') }}</label>
-    <input class="form-control" id="email" name="email" type="email" autocomplete="username" required autofocus>
+{% block body_class %}gate signin{% endblock %}
+{# Two panels: what this place is, and the form. On a narrow screen only the form shows. #}
+{% block body %}
+<div class="signin-shell">
+  <aside class="signin-side" aria-label="{{ site_name }}">
+    <div class="signin-brand">{% if has_logo %}<img class="brand-logo" src="{{ url_for('branding.logo') }}" alt="{{ site_name }}">{% else %}<span>{{ site_name }}</span>{% endif %}</div>
+    <div>
+      <p class="signin-lead">{{ t('login.lead') }}</p>
+      <ul class="signin-points">
+        <li>{{ icon('lock') }}<span>{{ t('login.point_private') }}</span></li>
+        <li>{{ icon('key-round') }}<span>{{ t('login.point_links') }}</span></li>
+        <li>{{ icon('rotate-ccw') }}<span>{{ t('login.point_control') }}</span></li>
+      </ul>
+    </div>
+    {% if site_footer %}<p class="signin-footer">{{ site_footer }}</p>{% else %}<span></span>{% endif %}
+  </aside>
+  <div class="signin-main">
+    <div class="signin-prefs">{{ ui.prefs_menu(request.full_path.rstrip('?')) }}</div>
+    <main id="main" class="signin-form" tabindex="-1">
+      <div class="signin-brand signin-brand-small">{% if has_logo %}<img class="brand-logo" src="{{ url_for('branding.logo') }}" alt="{{ site_name }}">{% else %}<span>{{ site_name }}</span>{% endif %}</div>
+      <h1 class="signin-title">{{ t('login.title') }}</h1>
+      <p class="signin-sub">{{ t('login.sub') }}</p>
+      {{ ui.flashes() }}
+      {{ ui.error_summary(error) }}
+      <form method="post" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+        <div class="mb-3">
+          <label class="form-label" for="email">{{ t('field.email') }}</label>
+          <input class="form-control form-control-lg" id="email" name="email" type="email" autocomplete="username" required autofocus>
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="password">{{ t('field.password') }}</label>
+          <div class="reveal-field">
+            <input class="form-control form-control-lg" id="password" name="password" type="password" autocomplete="current-password" required>
+            <button type="button" class="btn btn-icon" data-reveal="password" aria-pressed="false" aria-label="{{ t('login.show_password') }}" title="{{ t('login.show_password') }}" hidden>{{ icon('eye') }}</button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-lg w-100">{{ t('login.submit') }}</button>
+      </form>
+      <p class="gate-help text-start">{{ t('login.help') }}</p>
+    </main>
   </div>
-  <div class="mb-4">
-    <label class="form-label" for="password">{{ t('field.password') }}</label>
-    <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
-  </div>
-  <button class="btn btn-primary w-100">{{ t('login.submit') }}</button>
-</form>
-<p class="gate-help">{{ t('login.help') }}</p>
+</div>
 {% endblock %}

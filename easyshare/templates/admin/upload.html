@@ -19,7 +19,7 @@
          Without scripts the form posts normally and the results are listed here. #}
       <div class="queue-box" role="group" aria-labelledby="queue-heading" data-upload-queue{% if not results %} hidden{% endif %}
                data-t-ready="{{ t('upload.q_ready') }}" data-t-uploading="{{ t('upload.q_uploading') }}" data-t-processing="{{ t('upload.q_processing') }}"
-               data-t-done="{{ t('upload.q_done') }}" data-t-failed="{{ t('upload.q_failed') }}" data-t-open="{{ t('upload.q_open') }}"
+               data-t-done="{{ t('upload.q_done') }}" data-t-failed="{{ t('upload.q_failed') }}" data-t-open="{{ t('upload.q_open') }}" data-t-share="{{ t('upload.q_share') }}"
                data-t-remove="{{ t('upload.q_remove') }}" data-t-too-large="{{ t('upload.error.too_large', limit=max_mb) }}"
                data-t-error="{{ t('upload.q_error') }}" data-t-summary="{{ t('upload.q_summary') }}" data-t-none="{{ t('upload.error.none') }}"
                data-t-notes="{{ t('upload.has_warnings') }}" data-max-bytes="{{ max_mb * 1024 * 1024 }}">
@@ -33,8 +33,9 @@
           <li class="queue-item {{ 'ok' if r.ok else 'failed' }}">
             {{ icon('file') }}
             <div class="queue-name">{% if r.ok %}<a href="{{ url_for('files.detail', artifact_id=r.artifact.id) }}">{{ r.name }}</a>{% else %}<span class="fw-medium">{{ r.name }}</span>{% endif %}
-              <div class="text-secondary small">{% if r.ok %}{{ t('upload.stored_private') }}{% if r.warnings %} · {{ t('upload.has_warnings') }}{% endif %}{% else %}{{ r.error }}{% endif %}</div></div>
+              <div class="text-secondary small">{% if r.ok %}{{ t('upload.stored_private' if r.published else 'upload.stored_draft') }}{% if r.warnings %} · {{ t('upload.has_warnings') }}{% endif %}{% else %}{{ r.error }}{% endif %}</div></div>
             <span class="badge badge-status {{ 'badge-status-active' if r.ok else 'badge-status-suspended' }}">{{ t('upload.q_done') if r.ok else t('upload.q_failed') }}</span>
+            {% if r.ok and r.published %}<span class="queue-action"><a class="btn btn-primary btn-sm" href="{{ url_for('shares.new_for_file', artifact_id=r.artifact.id) }}">{{ t('upload.q_share') }}</a></span>{% endif %}
           </li>
           {% endfor %}
         </ul>

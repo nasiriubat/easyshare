@@ -71,21 +71,23 @@ def storage_is_clean(cfg):
 
 # --- Upload ---------------------------------------------------------------------
 
-def test_upload_html_is_private_draft(app, cfg, browser, owner):
+def test_upload_html_is_published_but_private(app, cfg, browser, owner):
+    """A fresh upload can be shared at once; it is still private, because only links expose a file."""
     browser.login("owner@example.com")
     aid = artifact_id(upload(browser, "Report Q3.html", PAGE))
     with app.app_context():
         artifact = db.get(Artifact, aid)
         version = artifact.versions[0]
         assert artifact.name == "Report Q3" and artifact.kind == "html"
-        assert artifact.current_version_id is None and version.state == "draft"
+        assert artifact.current_version_id == version.id and version.state == "published"
         assert version.size_bytes == len(PAGE) and len(version.sha256) == 64
         stored = uploads.version_dir(cfg, version.storage_key)
         assert (stored / "original").read_bytes() == PAGE
         assert "Report" not in str(stored), "user file names never become storage paths"
     assert stat.S_IMODE((cfg.data_dir / "blobs").stat().st_mode) & 0o077 == 0
     page = browser.get(f"/admin/files/{aid}").get_data(as_text=True)
-    assert "private draft" in page and "Private" in page
+    assert "is a draft" not in page and "Private" in page
+    assert page.count(f'href="/admin/files/{aid}/shares/new"') == 2, "share button in the page head and on the links tab"
     assert "<title>Report Q3 · Easy Share</title>" in page and page.count('id="settings-heading"') == 1
 
 
@@ -411,7 +413,7 @@ def test_publisher_cannot_touch_other_users_files(app, browser, make_user, conte
     assert bob.post(f"/admin/files/{bobs}/versions/{vid}/publish", form_page="/admin/files/").status_code == 404
     assert alice.post(f"/admin/files/{aid}/versions/{bob_vid}/publish", form_page="/admin/files/").status_code == 404
     with app.app_context():
-        assert db.get(Artifact, aid).current_version_id is None
+        assert db.get(Artifact, aid).current_version_id == vid, "nothing changed"
         assert len(db.get(Artifact, aid).versions) == 1
 
     assert admin.get(f"/admin/files/{aid}").status_code == 200
@@ -436,7 +438,7 @@ def test_publish_replace_and_rollback(app, cfg, browser, owner, content):
     aid = artifact_id(upload(browser, "page.html", b"<h1>one</h1>"))
     with app.app_context():
         v1 = db.get(Artifact, aid).versions[0].id
-    browser.post(f"/admin/files/{aid}/versions/{v1}/publish", form_page=f"/admin/files/{aid}")
+        assert db.get(Artifact, aid).current_version_id == v1, "the first upload is published at once"
 
     browser.post(f"/admin/files/{aid}/versions", {"file": (io.BytesIO(b"<h1>two</h1>"), "new.html")},
                  form_page=f"/admin/files/{aid}", content_type="multipart/form-data")

@@ -267,6 +267,20 @@ def parse_recipients(text: str, require_email: bool) -> list[str]:
 VIA = ("app", "api", "mcp")
 
 
+def default_label(artifact: Optional[Artifact] = None, folder: Optional[Folder] = None) -> str:
+    """The link name used when none is given: the file or folder name, numbered from the
+    second link on ("Report", "Report (2)") so links to one target stay distinguishable."""
+    target = artifact or folder
+    taken = {s.label for s in (for_artifact(artifact) if artifact else for_folder(folder.id))}
+    number = 1
+    while True:
+        suffix = f" ({number})" if number > 1 else ""
+        label = target.name[:120 - len(suffix)].rstrip() + suffix
+        if label not in taken:
+            return label
+        number += 1
+
+
 def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifact] = None,
            folder: Optional[Folder] = None, via: str = "app") -> tuple[Share, Reveal]:
     if (artifact is None) == (folder is None):
@@ -277,8 +291,8 @@ def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifa
     if actor.role not in ("owner", "admin") and owner_id != actor.id:
         raise PermissionDenied()
 
-    label = " ".join(data.label.split())
-    if not label or len(label) > 120:
+    label = " ".join(data.label.split()) or default_label(artifact, folder)
+    if len(label) > 120:
         raise ValidationError("shares.error.label")
     if data.mode not in ("public", "pin", "email", "email_pin"):
         raise ValidationError("shares.error.mode")
@@ -459,6 +473,25 @@ def revoke(actor: User, share: Share) -> None:
         share.revoked_at = clock.now()
         share.generation += 1
         audit.record("share.revoked", actor_user_id=actor.id, share_id=share.id, artifact_id=share.artifact_id)
+
+
+def restore(actor: User, cfg: Config, share: Share, confirm_public: bool = False) -> None:
+    """Undo a revocation: the same address works again, with the same PINs and recipients.
+    Viewers signed in before the revocation have to pass the gate again. Restoring a
+    public link is a public act, so it needs the same confirmation as creating one."""
+    _require(actor, share)
+    if share.revoked_at is None:
+        return
+    if share.mode == "public":
+        if not public_allowed(cfg):
+            raise ValidationError("shares.error.public_disabled")
+        if share.artifact is not None and share.artifact.restricted_public:
+            raise ValidationError("shares.error.restricted")
+        if not confirm_public:
+            raise ValidationError("shares.error.public_confirm")
+        share.public_confirmed_at = clock.now()
+    share.revoked_at = None
+    audit.record("share.restored", actor_user_id=actor.id, share_id=share.id, artifact_id=share.artifact_id)
 
 
 def rotate_url(actor: User, share: Share) -> None:

@@ -24,7 +24,7 @@ gives them the same convenience with a real gate in front.
 ## What it does
 
 - **Upload** single HTML files, ZIP websites, PDFs, images and Word documents, or paste
-  HTML. Everything starts as a private draft.
+  HTML. Everything starts private: nobody else can open a file until you create a link.
 - **Share** with four kinds of link: anyone with a PIN, specific people (a code sent to
   their email), specific people plus a PIN, or anyone with the link. One file can have
   many links, each with its own expiry, start time and view/download rule.
@@ -35,7 +35,7 @@ gives them the same convenience with a real gate in front.
   first time each of them opens it.
 - **Viewer**: HTML, images, PDF and Word documents in the browser, with an optional
   watermark naming the viewer, focus mode and full screen.
-- **Versions**: a new upload is a draft until you publish it; roll back at any time.
+- **Versions**: the first upload of a file is published at once, a replacement is a draft until you publish it; roll back at any time.
   Links can stay on one version or follow the latest.
 - **Organise** with nested folders, tags, favourites, search, sorting, list or grid view
   and bulk actions. Save link settings as presets, duplicate a link, and preview exactly

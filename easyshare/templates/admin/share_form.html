@@ -15,7 +15,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="mb-4">
       <label class="form-label" for="label">{{ t('shares.label') }}</label>
-      <input class="form-control" id="label" name="label" value="{{ form.label }}" maxlength="120" required autofocus aria-describedby="label-help">
+      <input class="form-control" id="label" name="label" value="{{ form.label }}" maxlength="120" aria-describedby="label-help">
       <div class="form-text" id="label-help">{{ t('shares.label_help') }}</div>
     </div>
 
