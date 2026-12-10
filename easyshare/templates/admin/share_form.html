@@ -55,9 +55,22 @@
 
     <div class="mb-4" data-show-for="pin email email_pin">
       <label class="form-label" for="recipients">{{ t('shares.recipients') }}</label>
-      <textarea class="form-control" id="recipients" name="recipients" rows="4" aria-describedby="recipients-help" placeholder="anna@example.com&#10;ben@example.com">{{ form.recipients }}</textarea>
+      <textarea class="form-control" id="recipients" name="recipients" rows="4" aria-describedby="recipients-help" placeholder="anna@example.com&#10;ben@example.com"
+                data-recipients data-t-add="{{ t('shares.add_person') }}" data-t-remove="{{ t('shares.remove_person') }}" data-placeholder="name@example.com">{{ form.recipients }}</textarea>
       <div class="form-text" id="recipients-help">{{ t('shares.recipients_help') }}</div>
     </div>
+
+    {% if mail_enabled %}
+    <div class="mb-4" data-show-for="email email_pin">
+      <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" id="send_invite" name="send_invite" value="1"{% if request.method != 'POST' or request.form.get('send_invite') %} checked{% endif %}>
+        <label class="form-check-label fw-medium" for="send_invite">{{ t('shares.send_invite') }}</label>
+      </div>
+      <label class="form-label" for="invite_message">{{ t('shares.invite_message') }}</label>
+      <textarea class="form-control" id="invite_message" name="invite_message" rows="3" maxlength="1000" aria-describedby="invite-help">{{ request.form.get('invite_message', t('mail.invite.note_default', sender=current_user.name)) }}</textarea>
+      <div class="form-text" id="invite-help">{{ t('shares.invite_message_help') }}</div>
+    </div>
+    {% endif %}
 
     <div class="row g-3 mb-4">
       <div class="col-sm-6">

@@ -336,6 +336,8 @@ body.viewer-focus .viewer-stage-framed .viewer-frame, .viewer-stage-framed:fulls
 .btn-row.copied { --bs-btn-color: var(--es-ok-fg); }
 .row-note { color: var(--es-muted); font-size: 0.8125rem; margin-top: 0.125rem; padding-left: 1.625rem; }
 .cell-name { min-width: 13rem; }
+.recipient-row { display: flex; gap: 0.25rem; align-items: center; margin-bottom: 0.4rem; max-width: 30rem; }
+.recipient-row .btn-icon { font-size: 1.25rem; line-height: 1; }
 .activity-list { list-style: none; margin: 0; padding: 0; }
 .activity-list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.4rem 0; border-top: 1px solid var(--es-border); font-size: 0.875rem; }
 .activity-list li:first-child { border-top: 0; }

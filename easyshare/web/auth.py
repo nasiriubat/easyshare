@@ -3,8 +3,12 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from sqlalchemy import select
+
 from ..db import db
+from ..models import User
 from ..services import ValidationError, audit, auth, ratelimit, users
+from . import mailer
 from .hooks import (
     LANG_COOKIE,
     THEME_COOKIE,
@@ -39,7 +43,7 @@ def login():
         return redirect(url_for("admin.overview"))
     next_url = safe_next(request.values.get("next"))
     if request.method == "GET":
-        return render_template("auth/login.html", next_url=next_url, error=None)
+        return render_template("auth/login.html", next_url=next_url, error=None, can_reset=mailer.available())
 
     pepper = cfg().credential_pepper
     email = request.form.get("email", "")
@@ -58,7 +62,8 @@ def login():
             ratelimit.hit(pepper, key, window)
         audit.record("auth.login", actor_type="anonymous", result="denied", reason_code="bad_credentials")
         db.commit()
-        return render_template("auth/login.html", next_url=next_url, error=_translate("login.invalid")), 401
+        return render_template("auth/login.html", next_url=next_url, error=_translate("login.invalid"),
+                               can_reset=mailer.available()), 401
 
     if g.session is not None:
         auth.revoke_session(g.session)
@@ -73,6 +78,42 @@ def login():
     response = redirect(target)
     set_session_cookie(response, token)
     return response
+
+
+@bp.route("/login/forgot", methods=["GET", "POST"])
+def forgot():
+    """Ask for a reset link by email. Offered only when this install can send email.
+
+    The answer is the same whether or not the address has an account, and the message is
+    sent on a background thread, so neither the page nor its timing reveals who has one.
+    The link is the same one-time link an administrator can issue: it sets a new password,
+    signs out other sessions, and leaves two-factor sign-in in place."""
+    if not mailer.available():
+        abort(404)
+    if g.user is not None:
+        return redirect(url_for("admin.overview"))
+    if request.method == "GET":
+        return render_template("auth/forgot.html", sent=False)
+
+    pepper = cfg().credential_pepper
+    norm = auth.normalize_email(request.form.get("email", ""))
+    limits = [(f"forgot-ip:{_client()}", 5, 900), (f"forgot-email:{norm}", 3, 3600)]
+    if any(ratelimit.blocked(pepper, key, limit, window) for key, limit, window in limits):
+        abort(429)
+    for key, _limit, window in limits:
+        ratelimit.hit(pepper, key, window)
+
+    user = db.scalar(select(User).where(User.email_norm == norm)) if norm else None
+    if user is not None and user.status == "active" and user.password_hash:
+        token = users.issue_account_token(user, "reset")
+        audit.record("auth.reset_requested", actor_type="anonymous", metadata={"target": user.id})
+        url = f"{cfg().app_url}{url_for('auth.account_token', token=token)}"
+        mailer.send(user.email_display, _translate("mail.reset.subject", site=g.site_name),
+                    _translate("mail.reset.body", url=url, hours=int(users.RESET_TTL.total_seconds() // 3600), site=g.site_name))
+    else:
+        audit.record("auth.reset_requested", actor_type="anonymous", result="denied", reason_code="no_account")
+    db.commit()
+    return render_template("auth/forgot.html", sent=True)
 
 
 @bp.route("/login/verify", methods=["GET", "POST"])
@@ -133,10 +174,24 @@ def account_token(token: str):
             error = _translate("password.mismatch")
         else:
             try:
-                users.consume_account_token(token, password)
+                user = users.consume_account_token(token, password)
+                if user.status != "active":
+                    db.commit()
+                    flash(_translate("account.password_saved"), "success")
+                    return redirect(url_for("auth.login"))
+                # Whoever holds the one-time link has just chosen the password, so asking for
+                # it again proves nothing. Two-factor sign-in is still asked for.
+                if g.session is not None:
+                    auth.revoke_session(g.session)
+                stage = "totp_pending" if user.totp_enabled else "full"
+                session_token = auth.start_session(user, stage=stage, method="account_link")
+                if stage == "full":
+                    audit.record("auth.login", actor_user_id=user.id, metadata={"method": "account_link"})
                 db.commit()
-                flash(_translate("account.password_saved"), "success")
-                return redirect(url_for("auth.login"))
+                flash(_translate("account.signed_in" if stage == "full" else "account.password_saved_code"), "success")
+                response = redirect(url_for("admin.overview") if stage == "full" else url_for("auth.totp"))
+                set_session_cookie(response, session_token)
+                return response
             except ValidationError as exc:
                 db.rollback()
                 error = _translate(exc.key, **exc.params)

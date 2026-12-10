@@ -139,3 +139,80 @@
     });
   });
 })();
+
+// Recipients: one row per person with an "add another" button, instead of typing commas.
+// The original field stays in the form (hidden) and receives the rows, one per line, so
+// the page works the same without scripts.
+(function () {
+  document.querySelectorAll("[data-recipients]").forEach(function (field) {
+    var box = document.createElement("div");
+    box.className = "recipient-rows flex-grow-1";
+    var list = document.createElement("div");
+    var add = document.createElement("button");
+    add.type = "button";
+    add.className = "btn btn-sm btn-row";
+    add.textContent = "+ " + field.getAttribute("data-t-add");
+    box.appendChild(list);
+    box.appendChild(add);
+
+    function sync() {
+      var values = Array.prototype.map.call(list.querySelectorAll("input"), function (i) { return i.value.trim(); });
+      field.value = values.filter(Boolean).join("\n");
+    }
+    function row(value, focus) {
+      var line = document.createElement("div");
+      line.className = "recipient-row";
+      var input = document.createElement("input");
+      input.type = "text";
+      input.className = "form-control";
+      input.setAttribute("inputmode", "email");
+      input.setAttribute("autocomplete", "off");
+      input.setAttribute("autocapitalize", "off");
+      input.setAttribute("spellcheck", "false");
+      input.placeholder = field.getAttribute("data-placeholder") || "";
+      input.value = value || "";
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-icon";
+      remove.setAttribute("aria-label", field.getAttribute("data-t-remove"));
+      remove.title = field.getAttribute("data-t-remove");
+      remove.textContent = "\u00d7";
+      remove.addEventListener("click", function () {
+        if (list.children.length > 1) line.remove(); else input.value = "";
+        sync();
+      });
+      // A pasted or typed list ("a@x.org, b@x.org") becomes one row each.
+      input.addEventListener("input", function () {
+        var parts = input.value.split(/[\n,;]+/);
+        if (parts.length > 1) {
+          input.value = parts.shift().trim();
+          parts.map(function (p) { return p.trim(); }).filter(Boolean).forEach(function (p) { row(p); });
+        }
+        sync();
+      });
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") { event.preventDefault(); row("", true); }
+      });
+      line.appendChild(input);
+      line.appendChild(remove);
+      list.appendChild(line);
+      if (focus) input.focus();
+      return input;
+    }
+
+    var initial = field.value.split(/[\n,;]+/).map(function (v) { return v.trim(); }).filter(Boolean);
+    var first = row(initial.shift() || "");
+    initial.forEach(function (v) { row(v); });
+    add.addEventListener("click", function () { row("", true); });
+
+    if (field.id) {
+      var label = document.querySelector('label[for="' + field.id + '"]');
+      first.id = field.id + "-first";
+      if (label) label.setAttribute("for", first.id);
+    }
+    field.removeAttribute("required");
+    field.hidden = true;
+    field.parentNode.insertBefore(box, field.nextSibling);
+    if (field.form) field.form.addEventListener("submit", sync);
+  });
+})();

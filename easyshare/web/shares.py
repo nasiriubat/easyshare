@@ -104,8 +104,11 @@ def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
             data, form = _parse_form()
             share, reveal = shares.create(g.user, cfg(), data, artifact=artifact, folder=folder)
             db.commit()
+            invited = 0
+            if request.form.get("send_invite") == "1" and share.mode in ("email", "email_pin") and mailer.available():
+                invited = send_invitations(share, note=request.form.get("invite_message", ""))
             return render_template("admin/share_created.html", share=share, reveal=reveal, url=share_url(share),
-                                   back=back, created=True)
+                                   back=back, created=True, invited=invited)
         except ValidationError as exc:
             db.rollback()
             form = {**DEFAULT_FORM, **{k: request.form.get(k, "") for k in DEFAULT_FORM
@@ -283,9 +286,26 @@ def edit(share_id: str):
     return redirect(url_for("shares.detail", share_id=share.id))
 
 
-def send_invitations(share: Share, only=None) -> int:
+NOTE_MAX = 1000
+
+
+def _clean_note(text: str) -> str:
+    """The sender's own opening lines for an invitation: plain text, no control characters,
+    at most a few blank lines, capped in length."""
+    text = "".join(ch for ch in text.replace("\r\n", "\n").replace("\r", "\n") if ch == "\n" or ch >= " ")
+    lines = [line.rstrip() for line in text.strip().split("\n")]
+    kept: list[str] = []
+    for line in lines:
+        if line or (kept and kept[-1]):
+            kept.append(line)
+    return "\n".join(kept)[:NOTE_MAX].strip()
+
+
+def send_invitations(share: Share, only=None, note: str = "") -> int:
     """Email the link to listed recipients. The message never contains a PIN, the file
-    name or any content, and sending it grants nothing: only being on the list does."""
+    name or any content, and sending it grants nothing: only being on the list does.
+    `note` replaces the opening line with the sender's own words."""
+    note = _clean_note(note)
     targets = shares.invitable(share, only)
     # Caps so the install's mail identity cannot be used to send bulk mail.
     pepper = cfg().credential_pepper
@@ -305,8 +325,8 @@ def send_invitations(share: Share, only=None) -> int:
         rid = recipient.id
         mailer.send(
             recipient.email_display, _t("mail.invite.subject", sender=g.user.name, site=g.site_name),
-            _t("mail.invite.body", sender=g.user.name, url=url, site=g.site_name,
-               how=_t("mail.invite.how." + share.mode, sender=g.user.name),
+            _t("mail.invite.body_note" if note else "mail.invite.body", message=note, sender=g.user.name, url=url,
+               site=g.site_name, how=_t("mail.invite.how." + share.mode, sender=g.user.name),
                expiry=share.expires_at.strftime("%Y-%m-%d") if share.expires_at else _t("expiry.never")),
             done=lambda ok, rid=rid: shares.mark_invited(rid, ok))
     if targets:

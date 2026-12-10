@@ -232,9 +232,11 @@ def test_invite_link_sets_password_once(app, browser, owner):
     assert guest.login("new@example.com").status_code == 401
     short = guest.post(path, {"password": "short", "password_confirm": "short"})
     assert "at least 12" in short.get_data(as_text=True)
-    assert guest.post(path, {"password": PASSWORD, "password_confirm": PASSWORD}).status_code == 302
+    saved = guest.post(path, {"password": PASSWORD, "password_confirm": PASSWORD})
+    assert saved.status_code == 302 and saved.headers["Location"].endswith("/admin/"), "signed in straight away"
+    assert "Welcome, New Person" in guest.get("/admin/").get_data(as_text=True)
     assert guest.get(path).status_code == 404
-    assert guest.login("new@example.com").status_code == 302
+    assert Browser(app).login("new@example.com").status_code == 302, "and the password works from elsewhere"
 
 
 def test_reset_link_revokes_sessions_and_older_links(app, browser, make_user):
@@ -250,8 +252,9 @@ def test_reset_link_revokes_sessions_and_older_links(app, browser, make_user):
     new_password = "a brand new password"
     assert guest.post(second, {"password": new_password, "password_confirm": new_password}).status_code == 302
     assert victim.get("/admin/").status_code == 302
-    assert guest.login("pub@example.com").status_code == 401
-    assert guest.login("pub@example.com", new_password).status_code == 302
+    assert guest.get("/admin/").status_code == 200, "the person who reset is signed in"
+    assert Browser(app).login("pub@example.com").status_code == 401
+    assert Browser(app).login("pub@example.com", new_password).status_code == 302
 
 
 def test_expired_link_rejected(app, browser, make_user):
@@ -289,6 +292,20 @@ def enroll(app, browser, cfg):
     codes = re.findall(r"<li>([0-9a-f]{5}-[0-9a-f]{5})</li>", response.get_data(as_text=True))
     assert len(codes) == 10
     return secret, codes
+
+
+def test_reset_link_still_asks_for_the_second_factor(app, cfg, browser, owner):
+    """A reset link (or a stolen mailbox) must not get around two-factor sign-in."""
+    browser.login("owner@example.com")
+    enroll(app, browser, cfg)
+    with app.app_context():
+        token = users.issue_account_token(db.scalar(select(User).where(User.role == "owner")), "reset")
+        db.commit()
+    guest = Browser(app)
+    new_password = "a brand new password"
+    saved = guest.post(f"/account/{token}", {"password": new_password, "password_confirm": new_password})
+    assert saved.status_code == 302 and saved.headers["Location"].endswith("/login/verify")
+    assert guest.get("/admin/").status_code == 302, "not inside the app without the code"
 
 
 def test_totp_requires_password_to_start(app, browser, owner):
