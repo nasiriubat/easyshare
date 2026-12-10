@@ -97,16 +97,20 @@
     </tr></thead>
     <tbody>
     {% for share, state in rows %}
+      {% set gone = share.artifact is not none and share.artifact.trashed_at is not none %}
       <tr>
         <td class="cell-name"><a class="file-link" href="{{ url_for('shares.detail', share_id=share.id) }}">{{ icon('link') }}<span>{{ share.label }}</span></a>
           <div class="row-note text-nowrap" title="{{ t('shares.opens_window') }}">{% if share.id in opens %}{{ t('shares.opened_summary', count=opens[share.id][0], when=opens[share.id][1]|day) }}{% else %}{{ t('shares.not_opened') }}{% endif %}{% if share.created_via != 'app' %} · {{ t('shares.made_with', via=t('shares.via.' ~ share.created_via)) }}{% endif %}</div></td>
-        {% if show_target %}<td>{{ icon('folder' if share.folder_id else 'file') }} {{ (share.artifact or share.folder).name }}</td>{% endif %}
+        {% if show_target %}<td{% if gone %} class="text-secondary"{% endif %}>{{ icon('folder' if share.folder_id else 'file') }} {{ (share.artifact or share.folder).name }}</td>{% endif %}
         <td>{{ mode_badge(share.mode, share.pin_strategy) }}{% if share.mode != 'public' and share.recipients %}<div class="row-note ps-0">{{ t('shares.people_count', count=share.recipients|length) }}</div>{% endif %}</td>
-        <td>{{ share_state(state) }}<div class="row-note ps-0 text-nowrap">{{ t('shares.until', when=share.expires_at|day) if share.expires_at else t('shares.no_expiry') }}</div></td>
+        <td>{% if gone %}<span class="badge badge-status badge-status-suspended">{{ t('shares.file_deleted') }}</span><div class="row-note ps-0 text-nowrap">{{ t('shares.file_deleted_note') }}</div>
+          {% else %}{{ share_state(state) }}<div class="row-note ps-0 text-nowrap">{{ t('shares.until', when=share.expires_at|day) if share.expires_at else t('shares.no_expiry') }}</div>{% endif %}</td>
         <td class="actions">
           {% if state != 'revoked' %}
             <button type="button" class="btn btn-sm btn-row" data-copy-text="{{ request.host_url.rstrip('/') }}/s/{{ share.slug }}" data-copied="{{ t('action.copied') }}" title="{{ t('shares.copy_link') }}">{{ icon('copy') }}<span>{{ t('shares.copy_link') }}</span></button>
             {{ btn_post('ban', t('action.revoke'), url_for('shares.action', share_id=share.id, action='revoke'), t('shares.confirm_revoke', label=share.label), true) }}
+          {% elif gone %}
+            <a class="btn btn-sm btn-row" href="{{ url_for('manage.trash') }}">{{ icon('trash-2') }}{{ t('nav.trash') }}</a>
           {% else %}
             {{ btn_post('rotate-ccw', t('action.restore'), url_for('shares.action', share_id=share.id, action='restore'),
                         t('shares.confirm_restore_public' if share.mode == 'public' else 'shares.confirm_restore', label=share.label),
