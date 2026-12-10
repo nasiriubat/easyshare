@@ -18,6 +18,15 @@
     </form>
     <a class="btn btn-outline-secondary" href="{{ url_for('manage.activity', file=artifact.id) }}">{{ icon('activity') }}{{ t('nav.activity') }}</a>
     <a class="btn btn-outline-secondary" href="{{ url_for('files.download', artifact_id=artifact.id, version=latest.id) }}">{{ icon('download') }}{{ t('files.download') }}</a>
+    {% if current %}
+      <a class="btn btn-primary" href="{{ url_for('shares.new_for_file', artifact_id=artifact.id) }}">{{ icon('link') }}{{ t('shares.create') }}</a>
+    {% else %}
+      <form method="post" action="{{ url_for('files.publish', artifact_id=artifact.id, version_id=latest.id) }}" data-confirm="{{ t('files.confirm_publish_public', number=latest.number, links=public_impact|join(', ')) if public_impact else t('files.confirm_publish', number=latest.number) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if public_impact %}<input type="hidden" name="confirm_public" value="1">{% endif %}
+        <button class="btn btn-primary">{{ icon('check') }}{{ t('files.publish') }}</button>
+      </form>
+    {% endif %}
   </div>
 </div>
 

@@ -1,0 +1,34 @@
+# Releases main on the server. It only asks the server to update itself: the server pulls
+# this repository, builds the image, restarts and checks health (deploy.sh there), and goes
+# back to the previous version if the new one does not come up. No tests run here; run
+# `uv run pytest -q` before you push to main.
+#
+# Secrets: DEPLOY_HOST, DEPLOY_SSH_KEY (a key that can run only the deploy script on the
+# server) and DEPLOY_KNOWN_HOSTS (the server's host keys, from ssh-keyscan).
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  deploy:
+    # Forks have no secrets and no server; pull requests never run this workflow.
+    if: github.repository == 'nasiriubat/easyshare' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Release on the server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "easyshare-deploy@$DEPLOY_HOST"

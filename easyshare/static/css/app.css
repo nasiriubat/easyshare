@@ -136,6 +136,36 @@ body.gate { min-height: 100vh; display: flex; flex-direction: column; align-item
 .gate-title { margin-bottom: 1.25rem; }
 .gate-help { color: var(--es-muted); font-size: 0.8125rem; margin: 1.25rem 0 0; text-align: center; }
 
+/* Sign-in page: a panel that says what this place is, beside the form */
+body.signin { display: block; padding: 0; }
+.signin-shell { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+.signin-side { background: var(--es-accent-soft); border-right: 1px solid var(--es-border); padding: 2.5rem clamp(2rem, 5vw, 4.5rem); display: flex; flex-direction: column; justify-content: space-between; gap: 2rem; }
+.signin-brand { display: flex; align-items: center; font-weight: 650; font-size: 1.125rem; }
+.signin-lead { font-size: clamp(1.625rem, 2.6vw, 2.25rem); font-weight: 650; line-height: 1.2; letter-spacing: -0.015em; max-width: 16ch; margin: 0 0 2rem; }
+.signin-points { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; max-width: 34ch; }
+.signin-points li { display: flex; gap: 0.75rem; align-items: flex-start; line-height: 1.4; }
+.signin-points .icon { color: var(--es-accent); flex: none; margin-top: 0.125rem; }
+.signin-footer { color: var(--es-muted); font-size: 0.8125rem; margin: 0; }
+.signin-main { position: relative; background: var(--es-surface); display: flex; align-items: center; justify-content: center; padding: 4rem 1.5rem 2rem; }
+.signin-prefs { position: absolute; top: 0.75rem; right: 0.75rem; display: flex; gap: 0.125rem; }
+.signin-form { width: 100%; max-width: 380px; }
+.signin-form:focus { outline: none; }
+.signin-brand-small { display: none; margin-bottom: 2rem; }
+.signin-title { font-size: 1.75rem; font-weight: 650; letter-spacing: -0.01em; margin-bottom: 0.25rem; }
+.signin-sub { color: var(--es-muted); margin-bottom: 1.75rem; }
+.signin-form .form-control-lg, .signin-form .btn-lg { font-size: 1rem; padding-top: 0.625rem; padding-bottom: 0.625rem; border-radius: 8px; }
+.reveal-field { position: relative; }
+.reveal-field .form-control { padding-right: 2.75rem; }
+.reveal-field .btn { position: absolute; top: 50%; right: 0.25rem; transform: translateY(-50%); color: var(--es-muted); }
+.reveal-field .btn[aria-pressed="true"] { color: var(--es-accent); }
+@media (max-width: 860px) {
+  .signin-shell { grid-template-columns: minmax(0, 1fr); }
+  .signin-side { display: none; }
+  .signin-brand-small { display: flex; }
+  .signin-main { align-items: flex-start; padding-top: 5rem; background: var(--es-bg); }
+  .signin-form { background: var(--es-surface); border: 1px solid var(--es-border); border-radius: 12px; padding: 1.75rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

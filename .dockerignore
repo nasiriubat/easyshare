@@ -10,4 +10,3 @@ docs
 **/__pycache__
 *.md
 !README.md
-samples

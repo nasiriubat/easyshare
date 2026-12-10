@@ -95,7 +95,7 @@ def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
     if artifact is not None and not artifact.current_version_id:
         flash(_t("shares.error.not_published"), "danger")
         return redirect(back)
-    form, error = dict(DEFAULT_FORM), None
+    form, error = {**DEFAULT_FORM, "label": shares.default_label(artifact, folder)}, None
     chosen = presets.get_for(g.user, request.args.get("preset", "")) if request.args.get("preset") else None
     if chosen is not None:
         form.update(presets.config_of(chosen))  # choices only; recipients and confirmations are never stored
@@ -144,9 +144,16 @@ def index():
         needle = query.casefold()
         rows = [row for row in rows if needle in row[0].label.casefold()
                 or needle in (row[0].artifact or row[0].folder).name.casefold()]
+    # Counted after the search and state filter, so each chip says what clicking it would show.
+    counts = {"all": len(rows), **{name: sum(1 for row in rows if row[0].created_via == name) for name in shares.VIA}}
+    via = request.args.get("via", "")
+    via = via if via in shares.VIA else ""
+    if via:
+        rows = [row for row in rows if row[0].created_via == via]
     rows, page_no, pages = paginate(rows)
     return render_template("admin/shares.html", rows=rows, wanted=wanted, my_presets=presets.list_for(g.user),
-                           preset_config=presets.config_of, page_no=page_no, pages=pages, query=query)
+                           preset_config=presets.config_of, page_no=page_no, pages=pages, query=query,
+                           via=via, counts=counts)
 
 
 @bp.route("/shares/<share_id>")
@@ -335,6 +342,9 @@ def action(share_id: str, action: str):
         if action == "revoke":
             shares.revoke(g.user, share)
             flash(_t("shares.revoked"), "success")
+        elif action == "restore":
+            shares.restore(g.user, cfg(), share, confirm_public=request.form.get("confirm_public") == "1")
+            flash(_t("shares.restored"), "success")
         elif action == "rotate-url":
             shares.rotate_url(g.user, share)
             flash(_t("shares.url_rotated"), "success")

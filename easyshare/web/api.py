@@ -272,7 +272,7 @@ def share_json(s: Share) -> dict:
         "mode": s.mode, "pin_strategy": s.pin_strategy, "version_policy": s.version_policy,
         "fixed_version_id": s.fixed_version_id, "viewing_mode": s.viewing_mode, "starts_at": iso(s.starts_at),
         "expires_at": iso(s.expires_at), "recipient_count": len(s.recipients), "created_at": iso(s.created_at),
-        "watermark": shares.watermark_on(s), "notify_first": s.notify_first,
+        "watermark": shares.watermark_on(s), "notify_first": s.notify_first, "created_via": s.created_via,
     }
 
 
@@ -504,7 +504,10 @@ def _created(share: Share, reveal: shares.Reveal):
 @bp.get("/shares")
 def list_shares():
     need("shares:read")
-    return jsonify(page([share_json(s) for s in shares.list_for(g.user)]))
+    via = request.args.get("created_via", "")
+    if via and via not in shares.VIA:
+        raise ApiError(422, "invalid_created_via", "created_via must be app, api or mcp")
+    return jsonify(page([share_json(s) for s in shares.list_for(g.user) if not via or s.created_via == via]))
 
 
 @bp.get("/files/<file_id>/shares")
@@ -517,7 +520,7 @@ def list_file_shares(file_id: str):
 @idempotent("shares.create", "shares:write")
 def create_file_share(file_id: str):
     need("shares:write")
-    return _created(*shares.create(g.user, cfg(), _share_input(), artifact=_file(file_id)))
+    return _created(*shares.create(g.user, cfg(), _share_input(), artifact=_file(file_id), via=g.api_client))
 
 
 @bp.get("/folders/<folder_id>/shares")
@@ -530,7 +533,7 @@ def list_folder_shares(folder_id: str):
 @idempotent("shares.create_folder", "shares:write")
 def create_folder_share(folder_id: str):
     need("shares:write")
-    return _created(*shares.create(g.user, cfg(), _share_input(), folder=_folder(folder_id)))
+    return _created(*shares.create(g.user, cfg(), _share_input(), folder=_folder(folder_id), via=g.api_client))
 
 
 @bp.get("/shares/<share_id>")
@@ -571,7 +574,7 @@ def duplicate_share(share_id: str):
     if share.mode == "public":
         need("shares:public")
     confirm = bool(only(body(), {"confirm_public"}).get("confirm_public"))
-    return _created(*shares.duplicate(g.user, cfg(), share, confirm_public=confirm))
+    return _created(*shares.duplicate(g.user, cfg(), share, confirm_public=confirm, via=g.api_client))
 
 
 @bp.post("/shares/<share_id>/revoke")

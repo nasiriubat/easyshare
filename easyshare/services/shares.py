@@ -264,16 +264,35 @@ def parse_recipients(text: str, require_email: bool) -> list[str]:
     return entries
 
 
+VIA = ("app", "api", "mcp")
+
+
+def default_label(artifact: Optional[Artifact] = None, folder: Optional[Folder] = None) -> str:
+    """The link name used when none is given: the file or folder name, numbered from the
+    second link on ("Report", "Report (2)") so links to one target stay distinguishable."""
+    target = artifact or folder
+    taken = {s.label for s in (for_artifact(artifact) if artifact else for_folder(folder.id))}
+    number = 1
+    while True:
+        suffix = f" ({number})" if number > 1 else ""
+        label = target.name[:120 - len(suffix)].rstrip() + suffix
+        if label not in taken:
+            return label
+        number += 1
+
+
 def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifact] = None,
-           folder: Optional[Folder] = None) -> tuple[Share, Reveal]:
+           folder: Optional[Folder] = None, via: str = "app") -> tuple[Share, Reveal]:
     if (artifact is None) == (folder is None):
         raise ValueError("exactly one target")
+    if via not in VIA:
+        raise ValueError("unknown origin")
     owner_id = artifact.owner_id if artifact else folder.owner_id
     if actor.role not in ("owner", "admin") and owner_id != actor.id:
         raise PermissionDenied()
 
-    label = " ".join(data.label.split())
-    if not label or len(label) > 120:
+    label = " ".join(data.label.split()) or default_label(artifact, folder)
+    if len(label) > 120:
         raise ValidationError("shares.error.label")
     if data.mode not in ("public", "pin", "email", "email_pin"):
         raise ValidationError("shares.error.mode")
@@ -340,6 +359,7 @@ def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifa
         public_confirmed_at=now if data.mode == "public" else None,
         notify_first=bool(data.notify_first),
         watermark_json='{"enabled": true}' if data.watermark else None,
+        created_via=via,
     )
     db.add(share)
     db.flush()
@@ -421,7 +441,8 @@ def edit(actor: User, share: Share, data: ShareUpdate) -> None:
     audit.record("share.updated", actor_user_id=actor.id, share_id=share.id, artifact_id=share.artifact_id)
 
 
-def duplicate(actor: User, cfg: Config, share: Share, confirm_public: bool = False) -> tuple[Share, "Reveal"]:
+def duplicate(actor: User, cfg: Config, share: Share, confirm_public: bool = False,
+              via: str = "app") -> tuple[Share, "Reveal"]:
     """A new link to the same target with the same settings and recipient list. It gets
     its own address and its own PINs; sessions and codes of the original are not carried
     over. Duplicating a public link is a new public link, so it needs confirmation."""
@@ -438,7 +459,7 @@ def duplicate(actor: User, cfg: Config, share: Share, confirm_public: bool = Fal
         notify_first=share.notify_first, watermark=watermark_on(share),
         fixed_version_id=share.fixed_version_id)  # the copy serves the same version, not a newer one
     return create(actor, cfg, data, artifact=share.artifact if share.artifact_id else None,
-                  folder=share.folder if share.folder_id else None)
+                  folder=share.folder if share.folder_id else None, via=via)
 
 
 def _require(actor: User, share: Share) -> None:
@@ -452,6 +473,25 @@ def revoke(actor: User, share: Share) -> None:
         share.revoked_at = clock.now()
         share.generation += 1
         audit.record("share.revoked", actor_user_id=actor.id, share_id=share.id, artifact_id=share.artifact_id)
+
+
+def restore(actor: User, cfg: Config, share: Share, confirm_public: bool = False) -> None:
+    """Undo a revocation: the same address works again, with the same PINs and recipients.
+    Viewers signed in before the revocation have to pass the gate again. Restoring a
+    public link is a public act, so it needs the same confirmation as creating one."""
+    _require(actor, share)
+    if share.revoked_at is None:
+        return
+    if share.mode == "public":
+        if not public_allowed(cfg):
+            raise ValidationError("shares.error.public_disabled")
+        if share.artifact is not None and share.artifact.restricted_public:
+            raise ValidationError("shares.error.restricted")
+        if not confirm_public:
+            raise ValidationError("shares.error.public_confirm")
+        share.public_confirmed_at = clock.now()
+    share.revoked_at = None
+    audit.record("share.restored", actor_user_id=actor.id, share_id=share.id, artifact_id=share.artifact_id)
 
 
 def rotate_url(actor: User, share: Share) -> None:
