@@ -169,6 +169,31 @@ def test_revoked_link_can_be_restored(app, cfg, browser, published):
         assert db.get(Share, pid).revoked_at is None
 
 
+def test_rows_show_opens_restore_and_where_you_are(app, cfg, browser, published):
+    sid, slug, reveal = make_share(app, cfg, published, label="Board")
+    visitor = Browser(app)
+    enter_pin(visitor, slug, reveal.shared_pin)
+    open_link(visitor, slug)
+    page = browser.get(f"/admin/files/{published}").get_data(as_text=True)
+    assert "Opens: 1" in page, "the link row says how often it was opened"
+    assert "Recent activity" in page and "Opened · Board" in page, "the file page shows what happened to it"
+    crumbs = page.split('class="crumbs"')[1].split("</nav>")[0]
+    assert 'href="/admin/files/"' in crumbs and '<span aria-current="page">Q3 board pack</span>' in crumbs
+
+    browser.post(f"/admin/shares/{sid}/revoke", form_page=f"/admin/shares/{sid}")
+    listing = browser.get("/admin/shares").get_data(as_text=True)
+    assert f'action="/admin/shares/{sid}/restore"' in listing and "</svg>Restore</button>" in listing, \
+        "a revoked link is restored from its row"
+    link_page = browser.get(f"/admin/shares/{sid}").get_data(as_text=True)
+    trail = link_page.split('class="crumbs"')[1].split("</nav>")[0]
+    assert f'href="/admin/files/{published}"' in trail and '<span aria-current="page">Board</span>' in trail
+
+
+def test_breadcrumb_of_a_file_in_a_folder_passes_through_the_folder(browser, folder):
+    inside = browser.get(f"/admin/files/{folder['inside.html']}").get_data(as_text=True)
+    assert f'href="/admin/folders/{folder["folder"]}"' in inside.split('class="crumbs"')[1].split("</nav>")[0]
+
+
 def test_link_name_defaults_to_the_target_name(app, cfg, browser, published):
     form = browser.get(f"/admin/files/{published}/shares/new").get_data(as_text=True)
     assert 'name="label" value="Q3 board pack"' in form, "the form suggests a name"

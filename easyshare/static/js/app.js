@@ -89,9 +89,17 @@
     button.addEventListener("click", function () {
       navigator.clipboard.writeText(button.getAttribute("data-copy-text")).then(function () {
         var original = button.getAttribute("title");
-        button.setAttribute("title", button.getAttribute("data-copied") || original);
+        var label = button.querySelector("span");
+        var text = label ? label.textContent : "";
+        var copied = button.getAttribute("data-copied") || original;
+        button.setAttribute("title", copied);
+        if (label) label.textContent = copied;
         button.classList.add("copied");
-        setTimeout(function () { button.setAttribute("title", original); button.classList.remove("copied"); }, 2000);
+        setTimeout(function () {
+          button.setAttribute("title", original);
+          if (label) label.textContent = text;
+          button.classList.remove("copied");
+        }, 2000);
       });
     });
   });

@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ artifact.name }}{% endblock %}
 {% block content %}
-<a class="back-link" href="{{ url_for('files.index') }}">{{ icon('arrow-left') }}{{ t('nav.files') }}</a>
+{{ ui.crumbs(crumb_trail(artifact=artifact)) }}
 <div class="page-head">
   <div class="d-flex align-items-center gap-2 flex-wrap">
     <h1>{{ artifact.name }}</h1>{{ ui.publish_badge(artifact) }}
@@ -85,6 +85,18 @@
     <dt>{{ t('files.created') }}</dt><dd>{{ artifact.created_at|dt }}</dd>
     {% if artifact.description %}<dt>{{ t('field.description') }}</dt><dd>{{ artifact.description }}</dd>{% endif %}
   </dl>
+</section>
+<section class="panel" aria-labelledby="recent-heading">
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><h2 id="recent-heading" class="panel-title mb-0">{{ t('files.recent_activity') }}</h2>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('manage.activity', file=artifact.id) }}">{{ t('files.activity_all') }}</a></div>
+  {% if recent %}
+  <ul class="activity-list">
+    {% for e in recent %}{% set person = recent_who(e) %}
+    <li><span>{{ event_label(e.event_type) }}{% if e.share_id and recent_names.links.get(e.share_id) %} · {{ recent_names.links[e.share_id] }}{% endif %}{% if person[0] and person[1] != 'system' %} · <span class="text-secondary">{{ person[0] }}</span>{% endif %}{% if e.result != 'ok' %} <span class="badge badge-status badge-status-suspended">{{ t('activity.denied') }}</span>{% endif %}</span>
+      <span class="text-secondary text-nowrap">{{ e.occurred_at|dt }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-secondary mb-0">{{ t('files.activity_none') }}</p>{% endif %}
 </section>
 <section class="panel" aria-labelledby="replace-heading">
   <h2 id="replace-heading" class="panel-title">{{ t('files.new_version') }}</h2>

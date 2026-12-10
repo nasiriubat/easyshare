@@ -15,7 +15,8 @@ from markupsafe import Markup
 
 from ..config import Config
 from ..db import db
-from ..services import auth, errors, folders, settings
+from ..models import Folder
+from ..services import auth, errors, folders, settings, stats
 
 CSRF_COOKIE = "es_csrf"
 LANG_COOKIE = "es_lang"
@@ -217,8 +218,26 @@ def register(app: Flask) -> None:
             text = translator.translate(g.get("locale", "en"), "reason." + code)
             return code.replace("_", " ") if text == "reason." + code else text
 
+        def crumb_trail(artifact=None, folder=None, share=None, last=None) -> list[tuple[str, str]]:
+            """Where a page sits: All files / folders / file / link. Each step is (name, address)."""
+            if share is not None:
+                artifact, folder = share.artifact, share.folder
+            steps = [(t("nav.files"), url_for("files.index"))]
+            home = folder or (db.get(Folder, artifact.folder_id) if artifact is not None and artifact.folder_id else None)
+            if home is not None:
+                steps += [(step.name, url_for("shares.folder_page", folder_id=step.id)) for step in folders.path_of(home)]
+            if artifact is not None:
+                steps.append((artifact.name, url_for("files.detail", artifact_id=artifact.id)))
+            if share is not None:
+                steps.append((share.label, url_for("shares.detail", share_id=share.id)))
+            if last:
+                steps.append((last, ""))
+            return steps
+
         return {
             "t": t,
+            "crumb_trail": crumb_trail,
+            "link_opens": lambda rows: stats.link_opens([share.id for share, _state in rows]),
             "event_label": event_label,
             "reason_label": reason_label,
             "csrf_token": csrf_token,
@@ -243,6 +262,10 @@ def register(app: Flask) -> None:
             if size < 1024 or unit == "GB":
                 return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
             size /= 1024
+
+    @app.template_filter("day")
+    def _day(value):
+        return value.strftime("%Y-%m-%d") if value else "—"
 
     @app.template_filter("dt")
     def _dt(value):

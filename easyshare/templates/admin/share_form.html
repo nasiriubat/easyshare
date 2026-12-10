@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('shares.create') }}{% endblock %}
 {% block content %}
-<a class="back-link" href="{{ back }}">{{ icon('arrow-left') }}{{ target.name }}</a>
+{{ ui.crumbs(crumb_trail(folder=target, last=t('shares.create')) if is_folder else crumb_trail(artifact=target, last=t('shares.create'))) }}
 <div class="page-head"><h1>{{ t('shares.create_for', name=target.name) }}</h1></div>
 {% if my_presets %}
 <nav class="chips" aria-label="{{ t('presets.start_from') }}">

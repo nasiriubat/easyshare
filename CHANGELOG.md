@@ -5,6 +5,8 @@
 - Uploading in the browser publishes the first version, so a new file can be shared straight away. It is still private: only a link exposes a file. An upload into a folder that is already shared by a link stays a draft, and so do uploads through the API and every later version.
 - Link names are optional. A new link is named after its file or folder ("Report", then "Report (2)"); the form suggests the name and the API accepts a missing `label`.
 - A revoked link can be restored from its page: the same address, PINs and recipients work again. Restoring a public link asks for the public confirmation.
+- Row actions carry their name: Share on file rows; Copy link, Revoke and Restore on link rows. Each link row shows how often it was opened, and the file page lists recent activity.
+- File, link and create-link pages have a breadcrumb (All files / folder / file / link).
 - "Create share link" is at the top of the file page, and the upload queue has a Share button per file.
 - Links remember where they were made (app, REST API or MCP). The Share links page can filter on it, the API returns `created_via` and accepts `GET /shares?created_via=`. Existing links are labelled from the activity log during the upgrade.
 
