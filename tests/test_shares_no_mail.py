@@ -23,6 +23,13 @@ def published(app, browser, owner):
     return aid
 
 
+def test_no_forgot_password_without_mail(app, owner):
+    visitor = Browser(app)
+    page = visitor.get("/login").get_data(as_text=True)
+    assert "/login/forgot" not in page and "Ask a workspace administrator" in page
+    assert visitor.get("/login/forgot").status_code == 404
+
+
 def test_email_modes_unavailable_without_mail(app, cfg, browser, published):
     assert not cfg.mail_enabled
     page = browser.get(f"/admin/files/{published}/shares/new").get_data(as_text=True)

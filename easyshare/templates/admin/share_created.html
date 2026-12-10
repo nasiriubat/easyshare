@@ -5,6 +5,7 @@
 <div class="page-head"><h1>{{ t('shares.created_title') if created else t('shares.new_secret_title') }}</h1></div>
 <section class="panel">
   {% if created %}<div class="alert alert-success d-flex gap-2 align-items-start" role="status">{{ icon('check') }}<div>{{ t('shares.created', label=share.label) }}</div></div>{% endif %}
+  {% if invited %}<div class="alert alert-info d-flex gap-2 align-items-start" role="status">{{ icon('mail') }}<div>{{ t('shares.invited_now', count=invited) }}</div></div>{% endif %}
   <label class="form-label" for="share-url">{{ t('shares.url') }}</label>
   <div class="input-group mb-3">
     <input class="form-control font-monospace" id="share-url" value="{{ url }}" readonly>

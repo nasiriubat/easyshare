@@ -147,8 +147,9 @@
   <form class="p-3 border-top" method="post" action="{{ url_for('shares.action', share_id=share.id, action='add-recipients') }}" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label class="form-label" for="recipients">{{ t('shares.add_recipients') }}</label>
-    <div class="d-flex gap-2">
-      <input class="form-control" id="recipients" name="recipients" placeholder="anna@example.com, ben@example.com" required>
+    <div class="d-flex gap-2 align-items-start">
+      <input class="form-control" id="recipients" name="recipients" placeholder="anna@example.com, ben@example.com" required
+             data-recipients data-t-add="{{ t('shares.add_person') }}" data-t-remove="{{ t('shares.remove_person') }}" data-placeholder="name@example.com">
       <button class="btn btn-outline-secondary text-nowrap">{{ icon('plus') }}{{ t('shares.add') }}</button>
     </div>
   </form>

@@ -7,6 +7,9 @@
 - A revoked link can be restored from its page: the same address, PINs and recipients work again. Restoring a public link asks for the public confirmation.
 - Row actions carry their name: Share on file rows; Copy link, Revoke and Restore on link rows. Each link row shows how often it was opened, and the file page lists recent activity.
 - File, link and create-link pages have a breadcrumb (All files / folder / file / link).
+- "Forgot your password?" on the sign-in page when the install can send email: it emails a one-time reset link, answers the same whether or not the address has an account, and is rate limited.
+- Creating a link for specific people can email it to them, with a message you can edit. Recipients are entered one per row.
+- Choosing a password through a one-time link signs you in; an account with two-factor sign-in is asked for its code.
 - "Create share link" is at the top of the file page, and the upload queue has a Share button per file.
 - Links remember where they were made (app, REST API or MCP). The Share links page can filter on it, the API returns `created_via` and accepts `GET /shares?created_via=`. Existing links are labelled from the activity log during the upgrade.
 

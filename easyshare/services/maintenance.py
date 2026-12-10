@@ -164,12 +164,21 @@ def diagnostics(cfg: Config) -> list[tuple[str, str]]:
             result = conn.execute("PRAGMA integrity_check").fetchone()[0]
             owners = conn.execute("SELECT count(*) FROM users WHERE role='owner'").fetchone()[0]
             without = conn.execute("SELECT count(*) FROM users WHERE status='active' AND totp_secret_enc IS NULL").fetchone()[0]
+            # Email can also be set up on the Settings page; .env wins where both exist.
+            try:
+                stored = dict(conn.execute("SELECT key, value_json FROM settings WHERE key IN ('mail_enabled', 'mail_host')").fetchall())
+            except sqlite3.OperationalError:   # a database from before the settings table
+                stored = {}
+            mail_in_settings = stored.get("mail_enabled") == "true" and stored.get("mail_host", '""') not in ('""', "")
         finally:
             conn.close()
         out.append(("PASS" if result == "ok" else "FAIL", f"Database integrity: {result}"))
         out.append(("PASS", "Owner account exists") if owners else ("WARN", "No owner yet; set EASYSHARE_ADMIN_* or run `easyshare user create-owner`"))
         out.append(("WARN", f"Active accounts without two-factor sign-in: {without}") if without
                    else ("PASS", "Every active account uses two-factor sign-in"))
+        if mail_in_settings and not cfg.mail_enabled:
+            out.append(("PASS", "Email is configured (on the Settings page)"))
+            return out
     else:
         out.append(("FAIL", "Database not found; run `easyshare migrate`"))
     out.append(("PASS", "Email is configured") if cfg.mail_enabled else ("WARN", "Email is off; links for specific people are unavailable"))

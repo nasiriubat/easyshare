@@ -207,6 +207,59 @@ def test_breadcrumb_of_a_file_in_a_folder_passes_through_the_folder(browser, fol
     assert f'href="/admin/folders/{folder["folder"]}"' in inside.split('class="crumbs"')[1].split("</nav>")[0]
 
 
+def test_creating_an_email_link_can_email_it_with_your_own_message(app, cfg, browser, published, outbox):
+    form = browser.get(f"/admin/files/{published}/shares/new").get_data(as_text=True)
+    assert 'name="send_invite" value="1" checked' in form and "shared something with you." in form, \
+        "sending is on by default and the message is prefilled"
+    assert "data-recipients" in form
+
+    fields = {"label": "Board", "mode": "email", "recipients": "anna@example.com\nben@example.com", "viewing_mode": "preview",
+              "expiry": "30", "version_policy": "fixed", "send_invite": "1",
+              "invite_message": "Hi both,\r\n\r\n\r\n\r\nhere is the pack for Thursday.\x07"}
+    page = browser.post(f"/admin/files/{published}/shares/new", fields, form_page=f"/admin/files/{published}/shares/new").get_data(as_text=True)
+    assert "emailed to 2 people" in page
+    assert sorted(to for to, _s, _b in outbox) == ["anna@example.com", "ben@example.com"]
+    body = outbox[0][2]
+    assert body.startswith("Hi both,\n\nhere is the pack for Thursday.\n\nOpen it here:\nhttps://app.test/s/"), \
+        "your words first, tidied: no control characters, no runs of blank lines"
+    assert "Q3 board" not in body and "Enter this email address when asked" in body, "still no file name, and how to open it"
+
+    # Unticked: the link is made and nobody is emailed.
+    del outbox[:]
+    quiet = {**fields, "label": "Quiet"}
+    quiet.pop("send_invite")
+    assert "emailed to" not in browser.post(f"/admin/files/{published}/shares/new", quiet,
+                                            form_page=f"/admin/files/{published}/shares/new").get_data(as_text=True)
+    assert outbox == []
+
+
+def test_forgot_password_sends_a_one_time_link(app, owner, outbox):
+    visitor = Browser(app)
+    assert 'href="/login/forgot"' in visitor.get("/login").get_data(as_text=True), "offered because email works"
+
+    unknown = visitor.post("/login/forgot", {"email": "nobody@example.com"}, form_page="/login/forgot")
+    assert unknown.status_code == 200 and "on its way" in unknown.get_data(as_text=True)
+    assert outbox == [], "no mail for an address without an account"
+
+    known = visitor.post("/login/forgot", {"email": " Owner@Example.com "}, form_page="/login/forgot")
+    assert "on its way" in known.get_data(as_text=True), "the same answer either way"
+    assert len(outbox) == 1 and outbox[0][0].lower() == "owner@example.com"
+    path = re.search(r"https://[^/\s]+(/account/\S+)", outbox[0][2]).group(1)
+
+    new_password = "a brand new passphrase 42"
+    saved = visitor.post(path, {"password": new_password, "password_confirm": new_password}, form_page=path)
+    assert saved.status_code == 302
+    assert visitor.get(path).status_code == 404, "the link works once"
+    assert Browser(app).login("owner@example.com").status_code == 401, "the old password is gone"
+    assert Browser(app).login("owner@example.com", new_password).status_code == 302
+
+
+def test_forgot_password_is_rate_limited(app, owner, outbox):
+    visitor = Browser(app)
+    codes = [visitor.post("/login/forgot", {"email": "owner@example.com"}, form_page="/login/forgot").status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429] and len(outbox) == 3
+
+
 def test_link_name_defaults_to_the_target_name(app, cfg, browser, published):
     form = browser.get(f"/admin/files/{published}/shares/new").get_data(as_text=True)
     assert 'name="label" value="Q3 board pack"' in form, "the form suggests a name"
