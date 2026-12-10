@@ -29,6 +29,16 @@ def _count(user: User, event: str, since, until=None, result: str | None = None)
     return db.scalar(_scope(user, stmt)) or 0
 
 
+def link_opens(share_ids: list[str]) -> dict[str, tuple[int, object]]:
+    """How often each link was opened and when last, from the activity that is still kept
+    (activity older than 90 days is removed by the cleanup)."""
+    if not share_ids:
+        return {}
+    rows = db.execute(select(ActivityEvent.share_id, func.count(), func.max(ActivityEvent.occurred_at)).where(
+        ActivityEvent.event_type == "share.opened", ActivityEvent.share_id.in_(share_ids)).group_by(ActivityEvent.share_id))
+    return {share_id: (count, last) for share_id, count, last in rows}
+
+
 def overview(user: User, cfg: Config) -> dict:
     now = clock.now()
     week, fortnight = now - timedelta(days=7), now - timedelta(days=14)

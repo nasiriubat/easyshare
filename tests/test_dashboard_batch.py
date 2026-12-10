@@ -265,8 +265,11 @@ def test_lists_are_paged_on_the_server_and_have_action_buttons(app, cfg, browser
     for index in range(26):
         api.post(f"/files/{fid}/shares", json={"label": f"Link {index}", "mode": "pin", "pin_strategy": "shared"})
     links = browser.get("/admin/shares").get_data(as_text=True)
-    assert "Page 1 of 2" in links and 'aria-label="Copy link"' in links and 'aria-label="Revoke link"' in links
+    assert "Page 1 of 2" in links and "<span>Copy link</span>" in links and "</svg>Revoke</button>" in links, \
+        "the two main row actions carry their name"
+    assert "Not opened yet" in links
     files = browser.get("/admin/files/").get_data(as_text=True)
+    assert "</svg>Share</a>" in files, "sharing is a named button on every published file row"
     assert 'aria-label="Move to trash"' in files and 'aria-label="Download original"' in files and 'aria-label="Preview"' in files
 
 

@@ -2,7 +2,7 @@
 {% block title %}{{ share.label }}{% endblock %}
 {% block content %}
 {% set target = share.artifact or share.folder %}
-<a class="back-link" href="{{ url_for('files.detail', artifact_id=target.id) if share.artifact_id else url_for('shares.folder_page', folder_id=target.id) }}">{{ icon('arrow-left') }}{{ target.name }}</a>
+{{ ui.crumbs(crumb_trail(share=share)) }}
 <div class="page-head">
   <div class="d-flex align-items-center gap-2 flex-wrap"><h1>{{ share.label }}</h1>{{ ui.share_state(state) }}{{ ui.mode_badge(share.mode, share.pin_strategy) }}</div>
   <div class="form-actions">
