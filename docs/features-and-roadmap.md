@@ -23,6 +23,7 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - Each link has its own rule: preview only, preview and download, or download only.
 - Each link can have an end date and a start date; the owner sets how long new links last unless the maker chooses.
 - A link can stop letting people in after a set number of opens.
+- A folder link can ask for files: people who get through it can send files in, and these arrive as drafts that only you see.
 - One file can have many links, each with different settings.
 - A folder can be shared with one link that lists its published files.
 - A folder link can include the files in all its subfolders, if you tick that when you create it.
@@ -80,7 +81,11 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - Each link row shows how often it was opened and when it was last opened.
 - Each file page shows its recent activity.
 - The activity log records opens, downloads and refused attempts, and can be exported as CSV.
-- You get an email the first time each invited person opens a link.
+- You get an email the first time each invited person opens a link, and when files are sent in.
+- The link page shows how many of the named people have opened it.
+- You get an email three days before one of your links ends.
+- You can choose one summary email a day or a week in place of the separate emails.
+- A webhook can tell another system when a link is opened, a file is downloaded or files are sent in.
 - An error log shows background problems, such as an email that could not be sent.
 
 ### Accounts and sign-in
@@ -106,7 +111,9 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - One central check keeps every page for files, links, users and settings, and the whole API, closed to guests.
 - Sign-in, PIN, email-code, sign-in-link and password-reset attempts are rate-limited.
 - Pages that take an email address give the same answer whether or not the address is known.
-- The mail server password is stored encrypted.
+- The mail server password and the webhook's signing secret are stored encrypted.
+- Webhook messages are signed, go only to https addresses on the public internet, and never contain a PIN or file content.
+- Files sent in through a link pass the same checks as any upload, and each link and visitor has a cap.
 - The Docker setup runs as a non-root user with a read-only filesystem and no extra privileges.
 - Security headers, secure cookies and HTTPS-only are on in production.
 - A self-check command verifies configuration, storage and the database.
@@ -181,13 +188,13 @@ Still open, each waiting for a decision:
 - Encrypted backups to a second location, with a tested restore. This needs a storage place outside the server.
 - A review by an independent security tester, with the findings published.
 
-### Step 5: working together
+### Step 5: working together (done, 11 December 2026)
 
-- A file request: a link through which a customer can send files to you.
-- A reminder email before a link ends.
-- A per-person view of who has opened a link and who has not.
+- A file request: a folder link through which a customer can send files to you.
+- A reminder email three days before a link ends.
+- "Opened by 2 of 5" on the link page, next to the per-person list.
 - A daily or weekly summary email in place of one email per event.
-- Webhooks that tell another system when a link is opened or a file is downloaded.
+- A webhook that tells another system when a link is opened, a file is downloaded or files are sent in.
 
 ### Step 6: polish and the open source project
 

@@ -6,17 +6,18 @@ visitor is authorized, and every "not available" reason looks the same from outs
 from __future__ import annotations
 
 import tempfile
+import threading
 import zipfile
 from pathlib import PurePosixPath
 from typing import Optional
 
-from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_file, url_for
 from sqlalchemy import select
 
 from .. import clock
 from ..db import db
-from ..models import ContentLease, Session, Share
-from ..services import audit, leases, ratelimit, shares, uploads
+from ..models import ContentLease, Folder, Session, Share, User
+from ..services import ValidationError, artifacts, audit, errors, folders, leases, ratelimit, shares, uploads, webhooks
 from . import mailer
 from .hooks import cfg
 
@@ -61,6 +62,40 @@ def _event(name: str, share: Share, session: Optional[Session] = None, **kw) -> 
                  artifact_id=kw.pop("artifact_id", share.artifact_id),
                  recipient_id=session.recipient_id if session else None,
                  session_ref=session.pseudonym if session else None, **kw)
+
+
+def _webhook(event: str, share: Share, session: Session, artifact=None, files: Optional[int] = None) -> None:
+    """Tell the installation's webhook, if one is on. Call after the commit: it runs in the
+    background, is sent once, and a failure only lands in the error log."""
+    hook = webhooks.target(cfg())
+    if hook is None:
+        return
+    url, secret = hook
+    who, kind = shares.viewer_identity(session)
+    payload = {"event": event, "occurred_at": clock.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+               "link": {"id": share.id, "label": share.label},
+               "file": {"id": artifact.id, "name": artifact.name} if artifact is not None else None,
+               "who": {"label": who, "verified": kind == "verified"}}
+    if files is not None:
+        payload["files"] = files
+    app = current_app._get_current_object()
+    custom = app.extensions.get("webhook_sender")
+
+    def work() -> None:
+        problem = custom(url, secret, payload) if custom is not None else webhooks.post(url, secret, payload)
+        if not problem:
+            return
+        if custom is not None:   # tests: same thread
+            errors.record("webhook", f"The webhook for {event} {problem}")
+            return
+        with app.app_context():
+            errors.record("webhook", f"The webhook for {event} {problem}")
+            db.remove()
+
+    if custom is not None:
+        work()
+    else:
+        threading.Thread(target=work, daemon=True).start()
 
 
 def _sender():
@@ -160,8 +195,72 @@ def folder_listing(share: Share, files: list) -> dict:
     """Template values for a folder link's page: files ordered by subfolder, then name."""
     paths = shares.folder_paths(share, files)
     ordered = sorted(files, key=lambda a: (paths[a.id].lower(), a.name.lower()))
-    return {"files": ordered, "paths": paths,
+    return {"files": ordered, "paths": paths, "can_upload": share.allow_upload, "max_mb": cfg().max_upload_mb,
             "can_download_all": share.viewing_mode in ("preview_download", "download") and bool(files)}
+
+
+MAX_FILES_PER_SEND = 20
+
+
+@bp.route("/<slug>/upload", methods=["POST"])
+def upload(slug: str):
+    """Files sent in through a folder link that asks for them.
+
+    Each file goes through the same checks as a staff upload and lands in the shared folder
+    as an unpublished draft owned by the folder's owner, so it is listed to nobody and
+    exposes nothing until the owner publishes it. Per session and per link there are caps,
+    so a link cannot be used to fill the disk."""
+    share = _load(slug)
+    if share is None or not share.folder_id or not share.allow_upload:
+        return _unavailable()
+    session = _session(share)
+    if session is None or session.auth_stage != "full":
+        return redirect(url_for("viewer.landing", slug=slug))
+    back = redirect(url_for("viewer.landing", slug=slug))
+    incoming = [f for f in request.files.getlist("files") if f and f.filename][:MAX_FILES_PER_SEND + 1]
+    if not incoming or len(incoming) > MAX_FILES_PER_SEND:
+        flash(_t("viewer.upload_none" if not incoming else "viewer.upload_too_many", limit=MAX_FILES_PER_SEND), "danger")
+        return back
+    pepper, key = cfg().credential_pepper, f"send:{session.id}"
+    who, _kind = shares.viewer_identity(session)
+    folder = db.get(Folder, share.folder_id)
+    owner = db.get(User, folder.owner_id)
+    taken, refused = 0, []
+    for item in incoming:
+        display = uploads.clean_name(item.filename)
+        if ratelimit.blocked(pepper, key, 60, 3600) or not shares.claim_upload(share):
+            refused.append(display)
+            continue
+        ratelimit.hit(pepper, key, 3600)
+        try:
+            ingested = uploads.ingest(cfg(), item.filename, item.stream)
+        except ValidationError as exc:
+            _event("share.upload", share, session, result="denied", reason_code=exc.key)
+            db.commit()
+            refused.append(display)
+            continue
+        try:
+            title = (display.rsplit(".", 1)[0] or display)[:200]
+            artifact = artifacts.create(owner, title, ingested, _t("viewer.upload_note", who=who or "?", label=share.label))
+            folders.move(owner, cfg(), artifact, folder)    # a draft: moving it exposes nothing
+            _event("share.upload", share, session, artifact_id=artifact.id, version_id=artifact.versions[0].id)
+            db.commit()
+            taken += 1
+        except BaseException:
+            db.rollback()
+            uploads.remove_version_files(cfg(), ingested.storage_key)
+            raise
+    if taken:
+        _webhook("share.upload", share, session, files=taken)
+        if mailer.available() and share.creator.digest == "off":
+            mailer.send(share.creator.email_display, _t("mail.received.subject", label=share.label),
+                        _t("mail.received.body", label=share.label, who=who or _t("watermark.anonymous"), count=taken,
+                           folder=folder.name, url=f"{cfg().app_url}{url_for('shares.folder_page', folder_id=folder.id)}",
+                           site=g.site_name))
+        flash(_t("viewer.upload_done", count=taken), "success")
+    if refused:
+        flash(_t("viewer.upload_refused", names=", ".join(refused[:5])), "danger")
+    return back
 
 
 DOWNLOAD_ALL_MAX_BYTES = 2 * 1024 * 1024 * 1024
@@ -218,6 +317,7 @@ def download_all(slug: str):
     spool.seek(0)
     _event("share.download_all", share, session, metadata={"files": len(served)})
     db.commit()
+    _webhook("share.download_all", share, session, files=len(served))
     response = send_file(spool, mimetype="application/zip", as_attachment=True,
                          download_name=uploads.clean_name(share.folder.name) + ".zip")
     response.headers["Content-Security-Policy"] = "sandbox"
@@ -249,7 +349,9 @@ def _view(share: Share, session: Session, artifact_id: Optional[str]):
     who, kind = shares.viewer_identity(session)
     first = shares.note_first_open(share, session)
     db.commit()
-    if first and share.notify_first and mailer.available():
+    _webhook("share.opened", share, session, artifact)
+    # Someone who asked for a summary email gets this in it, not as a message of its own.
+    if first and share.notify_first and mailer.available() and share.creator.digest == "off":
         mailer.send(share.creator.email_display, _t("mail.opened.subject", label=share.label),
                     _t("mail.opened.body", label=share.label, who=who or _t("watermark.anonymous"),
                        identity=_t("activity.identity." + kind), time=clock.now().strftime("%Y-%m-%d %H:%M UTC"),
@@ -405,6 +507,7 @@ def download(slug: str, artifact_id: Optional[str] = None):
     artifact, version = served
     _event("share.download", share, session, artifact_id=artifact.id, version_id=version.id)
     db.commit()
+    _webhook("share.download", share, session, artifact)
     response = send_file(uploads.version_dir(cfg(), version.storage_key) / "original",
                          mimetype="application/octet-stream", as_attachment=True,
                          download_name=uploads.clean_name(version.original_name))

@@ -49,6 +49,7 @@
   <dl class="meta">
     <dt>{{ t('shares.target') }}</dt><dd>{{ icon('folder' if share.folder_id else kind_icon(target.kind, 'file')) }} {{ target.name }}{% if share.artifact_id %} · {{ t('version_policy.' ~ share.version_policy) }}{% if share.fixed_version %} (v{{ share.fixed_version.number }}){% endif %}{% endif %}</dd>
     <dt>{{ t('shares.who') }}</dt><dd>{{ t('mode.pin_individual') if share.mode == 'pin' and share.pin_strategy == 'individual' else t('mode.' ~ share.mode) }}{% if share.pin_strategy and share.mode != 'pin' %} · {{ t('pin.' ~ share.pin_strategy) }}{% endif %}</dd>
+    {% if share.folder_id %}<dt>{{ t('shares.receiving') }}</dt><dd>{{ t('shares.receiving_yes', count=share.uploads_count) if share.allow_upload else t('shares.receiving_no') }}</dd>{% endif %}
     {% if share.folder_id %}<dt>{{ t('shares.subfolders') }}</dt><dd>{{ t('shares.subfolders_yes') if share.include_subfolders else t('shares.subfolders_no') }}</dd>{% endif %}
     <dt>{{ t('shares.viewing') }}</dt><dd>{{ t('viewing.' ~ share.viewing_mode) }}</dd>
     <dt>{{ t('shares.starts_on') }}</dt><dd>{{ share.starts_at|dt if share.starts_at else t('shares.immediately') }}</dd>
@@ -100,7 +101,7 @@
 {% if share.mode != 'public' and (share.recipients or share.mode != 'pin' or share.pin_strategy == 'individual') %}
 <section class="panel p-0" aria-labelledby="recipients-heading">
   <div class="panel-head d-flex align-items-center justify-content-between gap-2">
-    <h2 id="recipients-heading" class="panel-title mb-0">{{ t('shares.recipients') }}</h2>
+    <h2 id="recipients-heading" class="panel-title mb-0">{{ t('shares.recipients') }}{% if share.recipients %} <span class="text-secondary fw-normal">· {{ t('shares.opened_by', opened=share.recipients|selectattr('first_opened_at')|list|length, total=share.recipients|length) }}</span>{% endif %}</h2>
     {% if mail_enabled and share.mode in ('email', 'email_pin') and state in ('active', 'scheduled') and share.recipients %}
     <form method="post" action="{{ url_for('shares.invite', share_id=share.id) }}" data-confirm="{{ t('shares.confirm_invite') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

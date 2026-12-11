@@ -122,6 +122,36 @@
   {% endif %}
 </section>
 
+<section class="panel" id="webhook" aria-labelledby="webhook-heading">
+  <h2 id="webhook-heading" class="panel-title">{{ t('settings.webhook') }}</h2>
+  <p class="text-secondary">{{ t('settings.webhook_help') }}</p>
+  {% if new_webhook_secret %}
+  <div class="alert alert-warning" role="status">
+    <div class="fw-medium mb-1">{{ t('settings.webhook_secret_once') }}</div>
+    <div class="input-group">
+      <input class="form-control font-monospace" id="webhook-secret" value="{{ new_webhook_secret }}" readonly>
+      <button class="btn btn-outline-secondary" type="button" data-copy="#webhook-secret" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
+    </div>
+  </div>
+  {% endif %}
+  <form method="post" action="{{ url_for('settings.save_webhook') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3">
+      <label class="form-label" for="webhook_url">{{ t('settings.webhook_url') }}</label>
+      <input class="form-control" type="url" id="webhook_url" name="webhook_url" value="{{ values.webhook_url }}" placeholder="https://" maxlength="500">
+    </div>
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="checkbox" id="webhook_enabled" name="webhook_enabled" value="1"{% if values.webhook_enabled %} checked{% endif %}>
+      <label class="form-check-label" for="webhook_enabled">{{ t('settings.webhook_enabled') }}</label>
+    </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="new_secret" name="new_secret" value="1">
+      <label class="form-check-label" for="new_secret">{{ t('settings.webhook_new_secret') }}</label>
+    </div>
+    <button class="btn btn-primary">{{ t('action.save') }}</button>
+  </form>
+</section>
+
 <section class="panel" aria-labelledby="system-heading">
   <h2 id="system-heading" class="panel-title">{{ t('settings.system') }} <span class="text-secondary fw-normal ms-2">{{ site_name }} {{ version }}</span></h2>
   <ul class="check-list">

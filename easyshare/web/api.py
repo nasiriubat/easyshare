@@ -276,6 +276,7 @@ def share_json(s: Share) -> dict:
         "expires_at": iso(s.expires_at), "recipient_count": len(s.recipients), "created_at": iso(s.created_at),
         "watermark": shares.watermark_on(s), "notify_first": s.notify_first, "created_via": s.created_via,
         "include_subfolders": s.include_subfolders, "max_opens": s.max_opens, "opens_used": s.opens_used,
+        "allow_upload": s.allow_upload, "uploads_count": s.uploads_count,
     }
 
 
@@ -485,7 +486,7 @@ def file_activity(file_id: str):
 
 SHARE_FIELDS = {"label", "mode", "pin_strategy", "recipients", "viewing_mode", "expires_at", "never_expires",
                 "starts_at", "version_policy", "slug", "confirm_public", "watermark", "notify_first",
-                "include_subfolders", "max_opens"}
+                "include_subfolders", "max_opens", "allow_upload"}
 
 
 def _share_input() -> shares.ShareInput:
@@ -506,7 +507,7 @@ def _share_input() -> shares.ShareInput:
         version_policy=str(data.get("version_policy", "fixed")), slug=str(data.get("slug", "")),
         confirm_public=bool(data.get("confirm_public")), watermark=bool(data.get("watermark")),
         notify_first=bool(data.get("notify_first")), include_subfolders=bool(data.get("include_subfolders")),
-        max_opens=data.get("max_opens"),
+        max_opens=data.get("max_opens"), allow_upload=bool(data.get("allow_upload")),
     )
 
 

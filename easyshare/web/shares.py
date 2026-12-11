@@ -70,7 +70,9 @@ def _parse_form() -> tuple[shares.ShareInput, dict]:
     form["watermark"] = request.form.get("watermark") == "1"
     form["include_subfolders"] = request.form.get("include_subfolders") == "1"
     form["max_opens"] = request.form.get("max_opens", "").strip()
+    form["allow_upload"] = request.form.get("allow_upload") == "1"
     data = shares.ShareInput(
+        allow_upload=form["allow_upload"],
         max_opens=_whole_number(form["max_opens"]),
         include_subfolders=form["include_subfolders"],
         label=form["label"], mode=form["mode"], pin_strategy=form["pin_strategy"] or None,
@@ -99,7 +101,7 @@ def _parse_form() -> tuple[shares.ShareInput, dict]:
 DEFAULT_FORM = {"label": "", "mode": "pin", "pin_strategy": "shared", "recipients": "", "viewing_mode": "preview",
                 "expiry": "30", "expires_on": "", "starts_on": "", "version_policy": "fixed", "slug": "",
                 "confirm_public": False, "notify_first": False, "watermark": False, "include_subfolders": False,
-                "max_opens": ""}
+                "max_opens": "", "allow_upload": False}
 
 
 def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
@@ -132,9 +134,10 @@ def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
         except ValidationError as exc:
             db.rollback()
             form = {**DEFAULT_FORM, **{k: request.form.get(k, "") for k in DEFAULT_FORM
-                                       if k not in ("confirm_public", "notify_first", "watermark", "include_subfolders")},
+                                       if k not in ("confirm_public", "notify_first", "watermark", "include_subfolders", "allow_upload")},
                     "notify_first": request.form.get("notify_first") == "1", "watermark": request.form.get("watermark") == "1",
-                    "include_subfolders": request.form.get("include_subfolders") == "1"}
+                    "include_subfolders": request.form.get("include_subfolders") == "1",
+                    "allow_upload": request.form.get("allow_upload") == "1"}
             error = _t(exc.key, **exc.params)
     return render_template(
         "admin/share_form.html", target=target, is_folder=folder is not None, form=form, error=error, back=back,

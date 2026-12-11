@@ -56,7 +56,9 @@ SCHEMAS = {
         "watermark": {"type": "boolean"}, "notify_first": {"type": "boolean"},
         "include_subfolders": {"type": "boolean", "description": "Folder links only: also lists files in subfolders."},
         "max_opens": {"type": "integer", "nullable": True, "description": "Open limit, or null for none."},
-        "opens_used": {"type": "integer", "description": "How many times people got through the link's check."}}},
+        "opens_used": {"type": "integer", "description": "How many times people got through the link's check."},
+        "allow_upload": {"type": "boolean", "description": "Folder links only: recipients may send files in."},
+        "uploads_count": {"type": "integer", "description": "Files received through this link."}}},
     "LinkUpdate": {"type": "object", "description": "Send only what should change. Who can open a link is fixed at creation.",
                    "properties": {"label": {"type": "string"},
                                   "viewing_mode": {"type": "string", "enum": ["preview", "preview_download", "download"]},
@@ -85,7 +87,10 @@ SCHEMAS = {
                                "description": "Folder links only: also list the files in every subfolder. Cannot be changed later."},
         "max_opens": {"type": "integer", "minimum": 1, "maximum": 100000, "nullable": True,
                       "description": "Stop letting people in after this many opens. Each time someone gets through the "
-                                     "link's check counts once. Omit for no limit."}}},
+                                     "link's check counts once. Omit for no limit."},
+        "allow_upload": {"type": "boolean", "default": False,
+                         "description": "Folder links only, never public: people who get through the link may send "
+                                        "files into the folder. They arrive as unpublished drafts."}}},
     "Pins": {"type": "object", "description": "Shown once. PINs cannot be read back later; rotate to get new ones.",
              "properties": {"shared": {"type": "string", "nullable": True, "example": "48291735"},
                             "recipients": {"type": "array", "items": {"type": "object", "properties": {

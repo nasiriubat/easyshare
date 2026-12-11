@@ -52,6 +52,7 @@ class ShareInput:
     fixed_version_id: Optional[str] = None  # only used when duplicating a fixed-version link
     include_subfolders: bool = False        # folder links only
     max_opens: Optional[int] = None         # stop after this many opens; None = no limit
+    allow_upload: bool = False              # folder links only, never public: recipients may send files
 
 
 @dataclass
@@ -385,6 +386,12 @@ def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifa
 
     expires_at = None if data.never_expires else (data.expires_at or default_expiry(now))
     max_opens = _clean_max_opens(data.max_opens)
+    if data.allow_upload:
+        if folder is None:
+            raise ValidationError("shares.error.upload_folder")
+        if data.mode == "public":
+            # Anyone on the internet could fill the disk; a file request always has a PIN or a named list.
+            raise ValidationError("shares.error.upload_public")
     if expires_at is not None and expires_at <= now:
         raise ValidationError("shares.error.expiry_past")
     if data.starts_at is not None and expires_at is not None and data.starts_at >= expires_at:
@@ -398,6 +405,7 @@ def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifa
         folder_id=folder.id if folder else None,
         include_subfolders=bool(data.include_subfolders) and folder is not None,
         max_opens=max_opens,
+        allow_upload=bool(data.allow_upload),
         creator_id=actor.id,
         label=label,
         slug=_validate_slug(data.slug) if data.slug.strip() else _random_slug(),
@@ -466,6 +474,18 @@ def _clean_max_opens(value: Optional[int]) -> Optional[int]:
     return value
 
 
+UPLOADS_PER_LINK = 500
+
+
+def claim_upload(share: Share) -> bool:
+    """Count one file sent through a link. False once the link has taken all it may."""
+    done = db.execute(update(Share).where(Share.id == share.id, Share.allow_upload.is_(True),
+                                          Share.uploads_count < UPLOADS_PER_LINK)
+                      .values(uploads_count=Share.uploads_count + 1)).rowcount == 1
+    db.refresh(share)
+    return done
+
+
 def used_up(share: Share) -> bool:
     return share.max_opens is not None and share.opens_used >= share.max_opens
 
@@ -525,11 +545,11 @@ def edit(actor: User, share: Share, data: ShareUpdate) -> None:
         # Keeping something public for longer (or bringing an expired public link back) is a public act.
         raise ValidationError("shares.error.public_confirm")
     if data.never_expires:
-        share.expires_at = None
+        share.expires_at, share.reminded_at = None, None
     elif data.expires_at is not None:
         if data.expires_at <= now:
             raise ValidationError("shares.error.expiry_past")
-        share.expires_at = data.expires_at
+        share.expires_at, share.reminded_at = data.expires_at, None   # a new end date gets its own reminder
     if data.clear_start:
         share.starts_at = None
     elif data.starts_at is not None:
@@ -560,7 +580,7 @@ def duplicate(actor: User, cfg: Config, share: Share, confirm_public: bool = Fal
         version_policy=share.version_policy, confirm_public=confirm_public,
         notify_first=share.notify_first, watermark=watermark_on(share),
         fixed_version_id=share.fixed_version_id,  # the copy serves the same version, not a newer one
-        include_subfolders=share.include_subfolders, max_opens=share.max_opens)
+        include_subfolders=share.include_subfolders, max_opens=share.max_opens, allow_upload=share.allow_upload)
     return create(actor, cfg, data, artifact=share.artifact if share.artifact_id else None,
                   folder=share.folder if share.folder_id else None, via=via)
 

@@ -53,10 +53,10 @@ def logo():
 
 @bp.route("/settings")
 @roles_required("owner")
-def page():
+def page(new_webhook_secret: str = ""):
     conf = cfg()
     return render_template(
-        "admin/settings.html", values=settings.get_all(), env_public=current_app.config["ES"].allow_public, mail=conf,
+        "admin/settings.html", values=settings.get_all(), new_webhook_secret=new_webhook_secret, env_public=current_app.config["ES"].allow_public, mail=conf,
         mail_env=settings.mail_from_env(current_app.config["ES"]),
         checks=maintenance.diagnostics(conf), version=current_app.config.get("ES_VERSION", ""),
     )
@@ -89,6 +89,28 @@ def save_sharing():
                   "link_signin": form.get("link_signin") == "1",
                   "default_expiry": form.get("default_expiry", "30")},
                  "settings.saved")
+
+
+@bp.route("/settings/webhook", methods=["POST"])
+@roles_required("owner")
+def save_webhook():
+    from ..services import webhooks
+
+    form = request.form
+    try:
+        secret = webhooks.save(g.user, current_app.config["ES"], form.get("webhook_url", ""),
+                               form.get("webhook_enabled") == "1", new_secret=form.get("new_secret") == "1")
+        db.commit()
+    except ValidationError as exc:
+        db.rollback()
+        flash(_t(exc.key, **exc.params), "danger")
+        return redirect(url_for("settings.page") + "#webhook")
+    if secret is None:
+        flash(_t("settings.saved"), "success")
+        return redirect(url_for("settings.page") + "#webhook")
+    # The secret is shown on this one response and never again; it is not put in a redirect or a cookie.
+    g.pop("settings", None)
+    return page(new_webhook_secret=secret)
 
 
 @bp.route("/settings/logo", methods=["POST"])
