@@ -39,7 +39,9 @@ gives them the same convenience with a real gate in front.
 - **Revoke** a link, a single recipient, or change the PIN or the address. It takes
   effect on the next request, including for pages already open.
 - **Invite and follow up**: email the link to the people on the list, and get a note the
-  first time each of them opens it.
+  first time each of them opens it, or one summary a day or a week.
+- **Receive files**: a folder link can let people send files to you; they arrive as
+  drafts only you see.
 - **Viewer**: HTML, images, PDF, CSV, text and Word documents in the browser, with an optional
   watermark naming the viewer, focus mode and full screen.
 - **Versions**: the first upload of a file is published at once, a replacement is a draft until you publish it; roll back at any time.
@@ -136,7 +138,7 @@ password is stored encrypted with the key from `.env` and is never shown again.
 
 ```sh
 easyshare doctor            # check configuration, storage and database
-easyshare cleanup           # remove expired data (also runs on every Docker start)
+easyshare cleanup           # remove expired data and send the daily emails (also runs on every Docker start)
 easyshare worker            # passes Word documents to the converter (Docker runs it for you)
 easyshare backup            # write a backup archive
 easyshare restore FILE      # restore one (stop Easy Share first)
@@ -194,7 +196,7 @@ below before you rely on it.
 
 What has been verified, and how:
 
-- **Automated tests** (322) cover authorization, the recipient gate, guest accounts,
+- **Automated tests** (349) cover authorization, the recipient gate, guest accounts,
   uploads, isolation headers, the API (44 operations), the MCP server (30 tools) and every
   security fix. They run on each push.
 - **End-to-end walkthrough** in a real browser, as an administrator, a publisher and a

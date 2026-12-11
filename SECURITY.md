@@ -45,6 +45,13 @@ will get an answer within a week. Only the latest release is supported.
   Settings are encrypted with a key that lives only in `.env`, so a copy of the database
   alone does not reveal them. Only the owner can change mail settings, and the mail server
   may not be a loopback or link-local address.
+- **Files sent in by recipients are contained.** Only people who got through a folder
+  link that asks for files can send them, never through a public link. Each file passes
+  the same checks as a staff upload and arrives as an unpublished draft, so it is listed
+  to nobody. Each link and each visitor has a cap.
+- **The webhook cannot be turned inwards.** Only the owner sets it. It must be an https
+  address whose name resolves only to public internet addresses, checked at every send,
+  and redirects are not followed. Messages are signed and carry no PIN and no file content.
 - **Office and text files are never interpreted.** Excel and PowerPoint files are checked
   to be what their name says, refused if they carry macros, and only ever sent as a
   download. CSV, text and Markdown are shown by a page of our own in which every character

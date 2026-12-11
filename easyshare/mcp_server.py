@@ -178,10 +178,11 @@ def create_share_link(client: Client, label: str, mode: str, artifact_id: str = 
                       pin_strategy: str = "", recipients: Optional[list[str]] = None, viewing_mode: str = "preview",
                       expires_at: str = "", never_expires: bool = False, version_policy: str = "fixed",
                       watermark: bool = False, confirm_public: bool = False, include_subfolders: bool = False,
-                      max_opens: int = 0) -> dict:
+                      max_opens: int = 0, allow_upload: bool = False) -> dict:
     """Create a link to a file or a folder. mode is explicit: pin, email, email_pin or public.
     A folder link lists the folder's own files; include_subfolders adds everything below it.
     max_opens stops the link after that many people got through its check (0 = no limit).
+    allow_upload (folder links, never public) lets recipients send files in; they arrive as drafts.
     Without expires_at or never_expires the link ends after the installation's default period."""
     if bool(artifact_id) == bool(folder_id):
         raise EasyShareError(0, "bad_input", "Give exactly one of artifact_id or folder_id.")
@@ -199,6 +200,7 @@ def create_share_link(client: Client, label: str, mode: str, artifact_id: str = 
         body["version_policy"] = version_policy
         return client.call("POST", f"/files/{_seg(artifact_id)}/shares", body)
     body["include_subfolders"] = bool(include_subfolders)
+    body["allow_upload"] = bool(allow_upload)
     return client.call("POST", f"/folders/{_seg(folder_id)}/shares", body)
 
 

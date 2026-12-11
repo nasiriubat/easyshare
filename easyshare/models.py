@@ -51,6 +51,9 @@ class User(Timestamps, Base):
     totp_pending_enc: Mapped[Optional[str]] = mapped_column(Text)
     totp_last_step: Mapped[Optional[int]] = mapped_column(Integer)
     last_login_at: Mapped[Optional[datetime]] = mapped_column()
+    # off | daily | weekly: one summary email about the account's links instead of one email per event.
+    digest: Mapped[str] = mapped_column(String(8), default="off", server_default="off")
+    digest_sent_at: Mapped[Optional[datetime]] = mapped_column()
 
     @property
     def totp_enabled(self) -> bool:
@@ -342,6 +345,12 @@ class Share(Timestamps, Base):
     # Optional cap on how many times people get through the link's check; opens_used counts them.
     max_opens: Mapped[Optional[int]] = mapped_column(Integer)
     opens_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Folder links only: people who get through the link may send files into the folder. What they
+    # send arrives as unpublished drafts, so no other recipient of the link ever sees it.
+    allow_upload: Mapped[bool] = mapped_column(default=False, server_default="0")
+    uploads_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # When the "this link ends soon" email went out, so it goes out once.
+    reminded_at: Mapped[Optional[datetime]] = mapped_column()
     # Where the link was made: in the web app, by a REST API call, or by an agent through MCP.
     created_via: Mapped[str] = mapped_column(String(8), default="app", server_default="app")
     public_confirmed_at: Mapped[Optional[datetime]] = mapped_column()

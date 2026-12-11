@@ -27,6 +27,7 @@ DEFAULTS: dict[str, Any] = {
     "footer": "",
     "allow_public": True,  # combined with EASYSHARE_ALLOW_PUBLIC; both must allow
     "require_totp": False,
+    "webhook_url": "", "webhook_enabled": False, "webhook_secret_enc": "",
     "default_expiry": "30",   # how long a new link lasts unless its maker chooses: days, or "never"
     "link_signin": True,   # people without a password sign in with a one-time emailed link
     # Email, used only when .env does not configure it.
@@ -123,6 +124,21 @@ def update(actor: User, changes: dict[str, Any]) -> None:
     if has_request_context():
         g.pop("settings", None)
     audit.record("settings.changed", actor_user_id=actor.id, metadata={"keys": sorted(clean)})
+
+
+def store(actor: User, values: dict[str, Any]) -> None:
+    """Write already-validated settings. Callers validate; `update` is the checked way in for forms."""
+    for key, value in values.items():
+        if key not in DEFAULTS:
+            raise KeyError(key)
+        row = db.get(Setting, key)
+        if row is None:
+            db.add(Setting(key=key, value_json=json.dumps(value), updated_by=actor.id))
+        else:
+            row.value_json, row.updated_by = json.dumps(value), actor.id
+    if has_request_context():
+        g.pop("settings", None)
+    audit.record("settings.changed", actor_user_id=actor.id, metadata={"keys": sorted(values)})
 
 
 def logo_path(cfg: Config) -> Path:

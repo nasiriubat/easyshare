@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- File requests: a folder link (never a public one) can let the people who get through it send files in (`allow_upload`). The files pass the usual checks and arrive in the folder as unpublished drafts; the link's maker is told by email.
+- A reminder email three days before a link ends, once per end date.
+- Summary emails: in Profile, choose one summary a day or a week instead of separate emails about first opens and received files.
+- One outgoing webhook for the installation (owner, Settings): signed JSON for opened, downloaded and received events, to an https address on the public internet, sent once.
+- The link page shows how many of the named people have opened the link.
+- `easyshare cleanup` (the nightly job) also sends the reminders and summaries.
+
 - New-browser alert: an account (not a guest) gets an email when it is signed in to from a browser it has not used before.
 - Profile lists "Where you are signed in", with sign-out per session and "Sign out all others".
 - Links can have an open limit (`max_opens`): after that many people got through the link's check, nobody new gets in; people already viewing can finish. The link page and the API show how many opens are used.

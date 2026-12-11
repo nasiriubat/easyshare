@@ -19,6 +19,13 @@
       <label class="form-label" for="name">{{ t('field.name') }}</label>
       <input class="form-control" id="name" name="name" value="{{ current_user.name }}" maxlength="200" required>
     </div>
+    <div class="mb-3">
+      <label class="form-label" for="digest">{{ t('profile.digest') }}</label>
+      <select class="form-select" id="digest" name="digest" aria-describedby="digest-help">
+        {% for value in ('off', 'daily', 'weekly') %}<option value="{{ value }}"{% if current_user.digest == value %} selected{% endif %}>{{ t('profile.digest.' ~ value) }}</option>{% endfor %}
+      </select>
+      <div class="form-text" id="digest-help">{{ t('profile.digest_help') }}</div>
+    </div>
     <button class="btn btn-primary">{{ t('action.save') }}</button>
   </form>
 </section>

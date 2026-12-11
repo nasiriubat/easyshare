@@ -15,6 +15,10 @@
   {% endif %}
 </header>
 <main id="main" class="folder-main" tabindex="-1">
+  {# Stays on the page: someone who just sent files needs to see that they arrived. #}
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+  <div class="alert alert-{{ 'success' if category == 'success' else 'danger' }} d-flex gap-2 align-items-start" role="{{ 'status' if category == 'success' else 'alert' }}">{{ icon('check' if category == 'success' else 'triangle-alert') }}<div>{{ message }}</div></div>
+  {% endfor %}
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="mb-0">{{ folder.name }}</h1>
     {% if can_download_all and simulation %}<span class="btn btn-primary disabled" aria-disabled="true">{{ icon('download') }}{{ t('viewer.download_all') }}</span>
@@ -35,8 +39,23 @@
       {% endfor %}
     </ul>
     {% else %}
-      <p class="empty">{{ t('viewer.folder_empty') }}</p>
+      <p class="empty">{{ t('viewer.folder_empty_send') if can_upload else t('viewer.folder_empty') }}</p>
     {% endif %}
   </section>
+  {% if can_upload %}
+  <section class="panel" aria-labelledby="send-heading">
+    <h2 id="send-heading" class="panel-title">{{ t('viewer.upload_title') }}</h2>
+    <p class="text-secondary">{{ t('viewer.upload_help', max=max_mb) }}</p>
+    {% if simulation %}
+    <span class="btn btn-primary disabled" aria-disabled="true">{{ icon('upload') }}{{ t('viewer.upload_send') }}</span>
+    {% else %}
+    <form method="post" action="{{ url_for('viewer.upload', slug=share.slug) }}" enctype="multipart/form-data" class="form-actions">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input class="form-control file-input" type="file" name="files" multiple required aria-label="{{ t('viewer.upload_title') }}">
+      <button class="btn btn-primary text-nowrap">{{ icon('upload') }}{{ t('viewer.upload_send') }}</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
 </main>
 {% endblock %}

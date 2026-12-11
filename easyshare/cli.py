@@ -243,6 +243,31 @@ def cleanup() -> None:
     with app.app_context():
         for label, count in maintenance.cleanup(app.config["ES"]).items():
             click.echo(f"{count:>6}  {label}")
+        for label, count in notify(app).items():
+            click.echo(f"{count:>6}  {label}")
+
+
+def notify(app) -> dict[str, int]:
+    """The daily emails: links about to end, and activity summaries. Sent one by one, in this
+    process, so the command does not exit before they have gone out."""
+    from .services import mail, notifications, settings
+
+    conf = settings.effective_config(app.config["ES"])
+    if not conf.mail_enabled:
+        return {}
+    custom = app.extensions.get("mail_sender")
+    translator = app.extensions["translator"]
+
+    def send(to: str, subject: str, body: str) -> bool:
+        try:
+            custom(to, subject, body) if custom is not None else mail.send_mail(conf, to, subject, body)
+            return True
+        except Exception:
+            return False
+
+    site = settings.get("site_name")
+    return {"reminders about links ending soon": notifications.send_reminders(conf, send, translator.translate, site),
+            "activity summaries": notifications.send_digests(conf, send, translator.translate, site)}
 
 
 @main.command()

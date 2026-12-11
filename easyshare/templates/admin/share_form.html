@@ -135,6 +135,10 @@
     <div class="form-check mb-3">
       <input class="form-check-input" type="checkbox" id="include_subfolders" name="include_subfolders" value="1"{% if form.include_subfolders %} checked{% endif %}>
       <label class="form-check-label" for="include_subfolders">{{ t('shares.include_subfolders') }} <span class="text-secondary">— {{ t('shares.include_subfolders_help') }}</span></label>
+    </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="allow_upload" name="allow_upload" value="1"{% if form.allow_upload %} checked{% endif %}>
+      <label class="form-check-label" for="allow_upload">{{ t('shares.allow_upload') }} <span class="text-secondary">— {{ t('shares.allow_upload_help') }}</span></label>
     </div>{% endif %}
     <div class="d-flex gap-2">
       <button class="btn btn-primary">{{ icon('link') }}{{ t('shares.create') }}</button>

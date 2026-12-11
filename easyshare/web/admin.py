@@ -224,6 +224,9 @@ def profile():
             flash(_t("users.error.name"), "danger")
         else:
             g.user.name = name
+            choice = request.form.get("digest", g.user.digest)
+            if choice in ("off", "daily", "weekly") and choice != g.user.digest:
+                g.user.digest, g.user.digest_sent_at = choice, None
             db.commit()
             flash(_t("profile.saved"), "success")
         return redirect(url_for("admin.profile"))
