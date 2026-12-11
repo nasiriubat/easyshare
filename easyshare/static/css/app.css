@@ -522,3 +522,8 @@ html:not([data-bs-theme]) .theme-to-light { display: none; }
 /* Folder link: a subfolder's name above its files */
 .file-list-folder { display: flex; align-items: center; gap: .5rem; padding: .5rem 1.25rem; background: var(--es-hover);
   color: var(--es-muted); font-size: .8125rem; font-weight: 600; }
+
+/* Profile: the list of signed-in sessions */
+.session-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+.session-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .625rem 0;
+  border-bottom: 1px solid var(--es-border); flex-wrap: wrap; }

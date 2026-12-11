@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New-browser alert: an account (not a guest) gets an email when it is signed in to from a browser it has not used before.
+- Profile lists "Where you are signed in", with sign-out per session and "Sign out all others".
+- Links can have an open limit (`max_opens`): after that many people got through the link's check, nobody new gets in; people already viewing can finish. The link page and the API show how many opens are used.
+- The owner sets how long new links last by default (Settings; 30 days unless changed). The link form suggests it, and API and MCP links without an end date get it.
+
 - Managing guests. Users has a "What they can open" page per person, listing every link that names their address, with "Remove all access". A guest's page shows their own recent opens and downloads. The owner can switch sign-in by emailed link off under Settings.
 - API: users (`/users`, with the new `users:manage` permission, for owner and admin tokens): list, add a guest or publisher, change the role, suspend, reactivate, list and remove a person's access. It never creates an admin and never returns a password link. MCP has the same seven tools (30 in total).
 

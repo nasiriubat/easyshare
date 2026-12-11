@@ -52,6 +52,7 @@
     {% if share.folder_id %}<dt>{{ t('shares.subfolders') }}</dt><dd>{{ t('shares.subfolders_yes') if share.include_subfolders else t('shares.subfolders_no') }}</dd>{% endif %}
     <dt>{{ t('shares.viewing') }}</dt><dd>{{ t('viewing.' ~ share.viewing_mode) }}</dd>
     <dt>{{ t('shares.starts_on') }}</dt><dd>{{ share.starts_at|dt if share.starts_at else t('shares.immediately') }}</dd>
+    <dt>{{ t('shares.opens_used') }}</dt><dd>{% if share.max_opens %}{{ t('shares.opens_of', used=share.opens_used, max=share.max_opens) }}{% if share.opens_used >= share.max_opens %} <span class="badge badge-status badge-status-suspended">{{ t('shares.used_up') }}</span>{% endif %}{% else %}{{ share.opens_used }} · {{ t('shares.no_limit') }}{% endif %}</dd>
     <dt>{{ t('shares.expires') }}</dt><dd>{{ share.expires_at|dt if share.expires_at else t('expiry.never') }}</dd>
     <dt>{{ t('files.created') }}</dt><dd>{{ share.created_at|dt }} · {{ share.creator.name }}</dd>
   </dl>
@@ -71,6 +72,8 @@
         <select class="form-select" id="edit-expiry" name="expiry"><option value="keep">{{ t('shares.keep_expiry') }}</option>{% for value in ('1', '7', '30', '90', 'custom', 'never') %}<option value="{{ value }}">{{ t('expiry.' ~ value) }}</option>{% endfor %}</select></div>
       <div><label class="form-label" for="edit-expires-on">{{ t('shares.expires_on') }}</label>
         <input class="form-control" type="date" id="edit-expires-on" name="expires_on"></div>
+      <div><label class="form-label" for="edit-max-opens">{{ t('shares.max_opens') }}</label>
+        <input class="form-control" type="number" id="edit-max-opens" name="max_opens" value="{{ share.max_opens or '' }}" min="1" max="100000" inputmode="numeric"></div>
       <div><label class="form-label" for="edit-starts">{{ t('shares.starts_on') }}</label>
         <input class="form-control" type="datetime-local" id="edit-starts" name="starts_on" value="{{ share.starts_at.strftime('%Y-%m-%dT%H:%M') if share.starts_at else '' }}"></div>
     </div>

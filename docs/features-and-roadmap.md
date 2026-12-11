@@ -21,7 +21,8 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - A link can be opened by anyone with a PIN, by named people who confirm their email, by named people plus a PIN, or by anyone with the link.
 - Recipients need no account and no password.
 - Each link has its own rule: preview only, preview and download, or download only.
-- Each link can have an end date and a start date.
+- Each link can have an end date and a start date; the owner sets how long new links last unless the maker chooses.
+- A link can stop letting people in after a set number of opens.
 - One file can have many links, each with different settings.
 - A folder can be shared with one link that lists its published files.
 - A folder link can include the files in all its subfolders, if you tick that when you create it.
@@ -91,6 +92,8 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - A new publisher or admin gets a one-time link to choose a password, and is signed in afterwards.
 - "Forgot your password?" is shown when email is configured.
 - Other sessions are signed out when a password is reset or a role changes.
+- Your profile lists every browser where you are signed in, and you can sign out any of them or all the others.
+- You get an email when your account is signed in to from a browser it has not used before.
 
 ### Security
 
@@ -163,13 +166,19 @@ download-only types such as older Office formats and video.
 - An owner setting that switches sign-in by emailed link on or off.
 - API endpoints and MCP tools for users: list, add a guest or publisher, change a role, suspend, remove access.
 
-### Step 4: stronger sign-in and safety
+### Step 4: stronger sign-in and safety (partly done, 11 December 2026)
 
-- Passkeys for staff.
-- An email alert when an account signs in from a new device.
-- A page listing your active sessions, with "sign out the others".
-- A limit on how many times a link can be opened, and a default end date for new links.
-- Encrypted backups to a second location, with a tested restore.
+Done:
+
+- An email alert when an account signs in from a browser it has not used before.
+- A list of your signed-in sessions, with "sign out" for each and "sign out all others".
+- A limit on how many times a link can be opened.
+- A default end date for new links, set by the owner.
+
+Still open, each waiting for a decision:
+
+- Passkeys for staff. This needs one more software library and a careful build of its own.
+- Encrypted backups to a second location, with a tested restore. This needs a storage place outside the server.
 - A review by an independent security tester, with the findings published.
 
 ### Step 5: working together

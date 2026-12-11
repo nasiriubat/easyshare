@@ -20,12 +20,14 @@ from ..db import db
 from ..models import Setting, User
 from . import PermissionDenied, ValidationError, audit
 
+EXPIRY_CHOICES = ("1", "7", "30", "90", "never")
 DEFAULTS: dict[str, Any] = {
     "site_name": "Easy Share",
     "accent": "",          # "#rrggbb" or empty for the built-in colour
     "footer": "",
     "allow_public": True,  # combined with EASYSHARE_ALLOW_PUBLIC; both must allow
     "require_totp": False,
+    "default_expiry": "30",   # how long a new link lasts unless its maker chooses: days, or "never"
     "link_signin": True,   # people without a password sign in with a one-time emailed link
     # Email, used only when .env does not configure it.
     "mail_enabled": False,
@@ -103,6 +105,10 @@ def update(actor: User, changes: dict[str, Any]) -> None:
         if len(footer) > 200:
             raise ValidationError("settings.error.footer")
         clean["footer"] = footer
+    if "default_expiry" in changes:
+        if str(changes["default_expiry"]) not in EXPIRY_CHOICES:
+            raise ValidationError("settings.error.default_expiry")
+        clean["default_expiry"] = str(changes["default_expiry"])
     for flag in ("allow_public", "require_totp", "link_signin"):
         if flag in changes:
             clean[flag] = bool(changes[flag])

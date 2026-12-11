@@ -194,7 +194,7 @@ below before you rely on it.
 
 What has been verified, and how:
 
-- **Automated tests** (305) cover authorization, the recipient gate, guest accounts,
+- **Automated tests** (322) cover authorization, the recipient gate, guest accounts,
   uploads, isolation headers, the API (44 operations), the MCP server (30 tools) and every
   security fix. They run on each push.
 - **End-to-end walkthrough** in a real browser, as an administrator, a publisher and a

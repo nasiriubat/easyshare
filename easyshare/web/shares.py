@@ -52,6 +52,15 @@ def share_url(share: Share) -> str:
     return f"{cfg().app_url}/s/{share.slug}"
 
 
+def _whole_number(text: str) -> Optional[int]:
+    """A typed open limit: empty means none; anything that is not a whole number is refused."""
+    if not text:
+        return None
+    if not text.isdigit():
+        raise ValidationError("shares.error.max_opens")
+    return int(text)
+
+
 def _parse_form() -> tuple[shares.ShareInput, dict]:
     form = {key: request.form.get(key, "").strip() for key in (
         "label", "mode", "pin_strategy", "recipients", "viewing_mode", "expiry", "expires_on", "starts_on",
@@ -60,7 +69,9 @@ def _parse_form() -> tuple[shares.ShareInput, dict]:
     form["notify_first"] = request.form.get("notify_first") == "1"
     form["watermark"] = request.form.get("watermark") == "1"
     form["include_subfolders"] = request.form.get("include_subfolders") == "1"
+    form["max_opens"] = request.form.get("max_opens", "").strip()
     data = shares.ShareInput(
+        max_opens=_whole_number(form["max_opens"]),
         include_subfolders=form["include_subfolders"],
         label=form["label"], mode=form["mode"], pin_strategy=form["pin_strategy"] or None,
         recipients=request.form.get("recipients", ""), viewing_mode=form["viewing_mode"] or "preview",
@@ -87,7 +98,8 @@ def _parse_form() -> tuple[shares.ShareInput, dict]:
 
 DEFAULT_FORM = {"label": "", "mode": "pin", "pin_strategy": "shared", "recipients": "", "viewing_mode": "preview",
                 "expiry": "30", "expires_on": "", "starts_on": "", "version_policy": "fixed", "slug": "",
-                "confirm_public": False, "notify_first": False, "watermark": False, "include_subfolders": False}
+                "confirm_public": False, "notify_first": False, "watermark": False, "include_subfolders": False,
+                "max_opens": ""}
 
 
 def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
@@ -97,7 +109,10 @@ def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
     if artifact is not None and not artifact.current_version_id:
         flash(_t("shares.error.not_published"), "danger")
         return redirect(back)
-    form, error = {**DEFAULT_FORM, "label": shares.default_label(artifact, folder)}, None
+    from ..services import settings
+
+    form, error = {**DEFAULT_FORM, "label": shares.default_label(artifact, folder),
+                   "expiry": str(settings.get("default_expiry"))}, None
     current = db.get(Version, artifact.current_version_id) if artifact is not None else None
     if current is not None and current.preview_state == "unsupported":
         form["viewing_mode"] = "preview_download"   # nothing to view in the browser, so offer the download
@@ -285,6 +300,8 @@ def edit(share_id: str):
                 raise ValidationError("shares.error.start_date")
         else:
             data.clear_start = True
+        limit = _whole_number(form.get("max_opens", "").strip())
+        data.max_opens, data.clear_max_opens = limit, limit is None
         shares.edit(g.user, share, data)
         db.commit()
         flash(_t("shares.saved"), "success")

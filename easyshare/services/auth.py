@@ -11,7 +11,7 @@ from sqlalchemy import select, update
 from .. import clock
 from ..config import Config
 from ..db import db
-from ..models import RecoveryCode, Session, User
+from ..models import KnownDevice, RecoveryCode, Session, User
 from ..security import (
     constant_eq,
     decrypt,
@@ -42,7 +42,8 @@ def authenticate(email: str, password: str) -> Optional[User]:
     return user
 
 
-def start_session(user: User, stage: str = "full", method: str = "password") -> str:
+def start_session(user: User, stage: str = "full", method: str = "password",
+                  user_agent: Optional[str] = None, ip: Optional[str] = None) -> str:
     """Create a session and return the raw cookie token. Only its digest is stored."""
     token = new_token()
     lifetime = ADMIN_ABSOLUTE if stage == "full" else TOTP_PENDING_LIFETIME
@@ -54,6 +55,8 @@ def start_session(user: User, stage: str = "full", method: str = "password") -> 
             auth_stage=stage,
             auth_method=method,
             expires_at=clock.now() + lifetime,
+            user_agent=(user_agent or "")[:300] or None,
+            ip=(ip or "")[:64] or None,
         )
     )
     if stage == "full":
@@ -196,3 +199,35 @@ def use_recovery_code(cfg: Config, user: User, code: str) -> bool:
         .values(used_at=clock.now())
     )
     return result.rowcount == 1
+
+
+# --- Devices and the list of sessions ----------------------------------------------------------
+
+def remember_device(user: User, device_token: str) -> bool:
+    """Note that the account signed in from this browser. True if the browser was already known."""
+    digest = hash_token(device_token)
+    row = db.scalar(select(KnownDevice).where(KnownDevice.user_id == user.id, KnownDevice.device_hash == digest))
+    if row is not None:
+        row.last_seen_at = clock.now()
+        return True
+    db.add(KnownDevice(user_id=user.id, device_hash=digest))
+    return False
+
+
+def list_sessions(user: User) -> list[Session]:
+    """The account's signed-in sessions that still work, most recently used first."""
+    rows = db.scalars(select(Session).where(Session.user_id == user.id, Session.kind == "admin",
+                                            Session.auth_stage == "full", Session.revoked_at.is_(None))
+                      .order_by(Session.last_seen_at.desc()))
+    return [sess for sess in rows if session_live(sess)]
+
+
+def describe_agent(user_agent: Optional[str]) -> str:
+    """"Chrome on macOS" from a browser's User-Agent header. A label for people, never used for a decision."""
+    text = user_agent or ""
+    browser = next((name for mark, name in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"),
+                                             ("Chrome/", "Chrome"), ("Safari/", "Safari")) if mark in text), "")
+    system = next((name for mark, name in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+                                            ("Windows", "Windows"), ("Mac OS X", "macOS"), ("Linux", "Linux"))
+                   if mark in text), "")
+    return " · ".join(part for part in (browser, system) if part)

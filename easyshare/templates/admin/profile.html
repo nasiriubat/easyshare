@@ -69,5 +69,33 @@
     {% endif %}
   </form>
 </section>
+
+<section class="panel" id="sessions" aria-labelledby="sessions-heading">
+  <h2 id="sessions-heading" class="panel-title">{{ t('profile.sessions') }}</h2>
+  <p class="text-secondary">{{ t('profile.sessions_help') }}</p>
+  <ul class="session-list">
+    {% for sess in sessions %}
+    <li>
+      <div>
+        <div class="fw-medium">{{ describe(sess.user_agent) or t('profile.session_unknown') }}{% if sess.id == g.session.id %} <span class="badge badge-status badge-status-active">{{ t('profile.session_this') }}</span>{% endif %}</div>
+        <div class="row-note ps-0">{{ t('profile.session_meta', started=sess.created_at|dt, seen=sess.last_seen_at|dt) }}{% if sess.ip %} · {{ sess.ip }}{% endif %}</div>
+      </div>
+      {% if sess.id != g.session.id %}
+      <form method="post" action="{{ url_for('admin.profile_sessions') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="session" value="{{ sess.id }}">
+        <button class="btn btn-sm btn-row">{{ icon('log-out') }}{{ t('nav.sign_out') }}</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if sessions|length > 1 %}
+  <form method="post" action="{{ url_for('admin.profile_sessions') }}" data-confirm="{{ t('profile.sessions_confirm') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-danger">{{ icon('log-out') }}{{ t('profile.sessions_end_others') }}</button>
+  </form>
+  {% endif %}
+</section>
 </div>
 {% endblock %}

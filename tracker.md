@@ -15,7 +15,7 @@ Spec: [docs/design.md](docs/design.md). Totals: 101 done, 0 partly done, 2 not d
 | Local Bootstrap, icons, Swagger UI, PDF.js (no CDN) | done |  |
 | Admin shell: sidebar, light/dark/system theme | done | No icon beside the site name |
 | CLI: `init`, `migrate`, `doctor`, `serve`, `worker`, `cleanup`, `backup`, `restore` | done |  |
-| Tests and CI workflow | done | 305 tests pass locally; the same suite runs on GitHub for every push and passes there |
+| Tests and CI workflow | done | 322 tests pass locally; the same suite runs on GitHub for every push and passes there |
 
 ## Accounts
 
