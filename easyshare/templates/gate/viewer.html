@@ -48,6 +48,7 @@
         <a class="btn btn-primary" href="{{ url_for('viewer.download', slug=share.slug, artifact_id=artifact.id) if in_folder else url_for('viewer.download', slug=share.slug) }}">{{ icon('download') }}{{ t('viewer.download') }}</a>
       {% else %}
         <p>{{ t('viewer.preparing') if version.preview_state == 'pending' else t('viewer.no_preview') }}</p>
+        {% if version.preview_state != 'pending' %}<p class="text-secondary">{{ t('viewer.ask_download') }}</p>{% endif %}
       {% endif %}
     </div>
   {% endif %}

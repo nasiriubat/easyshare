@@ -126,7 +126,11 @@
       </div>
     </details>
 
-    {% if is_folder %}<div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('folder') }}<div>{{ t('shares.folder_note') }}</div></div>{% endif %}
+    {% if is_folder %}<div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('folder') }}<div>{{ t('shares.folder_note') }}</div></div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="include_subfolders" name="include_subfolders" value="1"{% if form.include_subfolders %} checked{% endif %}>
+      <label class="form-check-label" for="include_subfolders">{{ t('shares.include_subfolders') }} <span class="text-secondary">— {{ t('shares.include_subfolders_help') }}</span></label>
+    </div>{% endif %}
     <div class="d-flex gap-2">
       <button class="btn btn-primary">{{ icon('link') }}{{ t('shares.create') }}</button>
       <a class="btn btn-outline-secondary" href="{{ back }}">{{ t('action.cancel') }}</a>

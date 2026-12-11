@@ -6,6 +6,9 @@ uploaded HTML runs in an opaque origin even when the URL is opened directly.
 """
 from __future__ import annotations
 
+import csv
+import html
+import io
 import mimetypes
 from pathlib import Path
 from typing import Optional
@@ -76,6 +79,71 @@ img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 </body>
 </html>
 """
+
+
+TEXT_VIEWER_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text</title>
+<style>
+html, body { margin: 0; }
+body { background: #ffffff; color: #1f2328; font: 14px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 1rem 1.25rem; }
+body.dark { background: #15171c; color: #e6e9ec; }
+@media (prefers-color-scheme: dark) { body:not(.light) { background: #15171c; color: #e6e9ec; } }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre.prose { font: inherit; max-width: 80ch; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 13px; }
+th, td { border: 1px solid rgba(128, 128, 128, .35); padding: .3rem .6rem; text-align: left; vertical-align: top; white-space: pre-wrap; }
+th { position: sticky; top: 0; background: #eef0f3; }
+body.dark th { background: #23272e; }
+@media (prefers-color-scheme: dark) { body:not(.light) th { background: #23272e; } }
+.note { color: #6b7280; margin: 0 0 .75rem; }
+</style>
+</head>
+<body class="__THEME__">
+__BODY__
+</body>
+</html>
+"""
+TEXT_MAX_ROWS = 1000
+TEXT_MAX_COLS = 100
+
+
+def _decode(raw: bytes) -> str:
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")   # spreadsheets on Windows often export this way; it never fails
+
+
+def render_text(raw: bytes, filename: str) -> str:
+    """Body of the text viewer page. Every character of the file is escaped: nothing in
+    it can become markup, whatever it contains. A CSV file becomes a table."""
+    text = _decode(raw)
+    suffix = Path(filename).suffix.lower()
+    if suffix != ".csv":
+        return f'<pre class="{"prose" if suffix == ".md" else "mono"}">{html.escape(text)}</pre>'
+    first = text.split("\n", 1)[0]
+    delimiter = max(",;\t|", key=first.count) if first else ","
+    rows, more = [], False
+    try:
+        for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter):
+            if len(rows) >= TEXT_MAX_ROWS + 1:
+                more = True
+                break
+            rows.append(row[:TEXT_MAX_COLS])
+    except csv.Error:
+        return f'<pre class="mono">{html.escape(text)}</pre>'
+    if not rows:
+        return '<pre class="mono"></pre>'
+    note = (f'<p class="note">Showing the first {TEXT_MAX_ROWS} rows. Download the file to see all of it.</p>'
+            if more else "")
+    head = "".join(f"<th>{html.escape(cell)}</th>" for cell in rows[0])
+    body = "".join("<tr>" + "".join(f"<td>{html.escape(cell)}</td>" for cell in row) + "</tr>" for row in rows[1:])
+    return f'{note}<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def content_csp(cfg: Config) -> str:
@@ -161,6 +229,11 @@ def create_content_app(config: Optional[Config] = None) -> Flask:
         if version.artifact.kind == "image" and relpath == "__image":
             theme = request.args.get("theme")
             page = IMAGE_VIEWER_PAGE.replace("__THEME__", theme if theme in ("light", "dark") else "")
+            return current_app.response_class(page, mimetype="text/html")
+        if version.artifact.kind == "text" and relpath == "__text" and version.preview_state == "ready":
+            theme = request.args.get("theme")
+            body = render_text((root / "original").read_bytes(), version.original_name)
+            page = TEXT_VIEWER_PAGE.replace("__THEME__", theme if theme in ("light", "dark") else "").replace("__BODY__", body)
             return current_app.response_class(page, mimetype="text/html")
         if version.artifact.kind in ("image", "pdf") and relpath == "file":
             return send_file(root / "original", mimetype=version.mime, conditional=True)

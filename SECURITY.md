@@ -41,6 +41,10 @@ will get an answer within a week. Only the latest release is supported.
   Settings are encrypted with a key that lives only in `.env`, so a copy of the database
   alone does not reveal them. Only the owner can change mail settings, and the mail server
   may not be a loopback or link-local address.
+- **Office and text files are never interpreted.** Excel and PowerPoint files are checked
+  to be what their name says, refused if they carry macros, and only ever sent as a
+  download. CSV, text and Markdown are shown by a page of our own in which every character
+  of the file is escaped, on the content origin, inside the same sandbox.
 - **Word documents are converted in isolation.** LibreOffice runs in its own container
   with no network and no access to the database or stored files. Its output is checked
   and then displayed by the sandboxed PDF viewer like any other untrusted PDF.

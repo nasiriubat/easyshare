@@ -8,7 +8,7 @@ from flask import Blueprint, abort, current_app, flash, g, redirect, render_temp
 
 from .. import clock
 from ..db import db
-from ..models import Artifact, Folder, Share
+from ..models import Artifact, Folder, Share, Version
 from ..services import PermissionDenied, ValidationError, artifacts, audit, folders, leases, presets, ratelimit, shares
 from . import mailer
 from .hooks import cfg, login_required, paginate
@@ -59,7 +59,9 @@ def _parse_form() -> tuple[shares.ShareInput, dict]:
     form["confirm_public"] = request.form.get("confirm_public") == "1"
     form["notify_first"] = request.form.get("notify_first") == "1"
     form["watermark"] = request.form.get("watermark") == "1"
+    form["include_subfolders"] = request.form.get("include_subfolders") == "1"
     data = shares.ShareInput(
+        include_subfolders=form["include_subfolders"],
         label=form["label"], mode=form["mode"], pin_strategy=form["pin_strategy"] or None,
         recipients=request.form.get("recipients", ""), viewing_mode=form["viewing_mode"] or "preview",
         version_policy=form["version_policy"] or "fixed", slug=form["slug"],
@@ -85,7 +87,7 @@ def _parse_form() -> tuple[shares.ShareInput, dict]:
 
 DEFAULT_FORM = {"label": "", "mode": "pin", "pin_strategy": "shared", "recipients": "", "viewing_mode": "preview",
                 "expiry": "30", "expires_on": "", "starts_on": "", "version_policy": "fixed", "slug": "",
-                "confirm_public": False, "notify_first": False, "watermark": False}
+                "confirm_public": False, "notify_first": False, "watermark": False, "include_subfolders": False}
 
 
 def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
@@ -96,6 +98,9 @@ def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
         flash(_t("shares.error.not_published"), "danger")
         return redirect(back)
     form, error = {**DEFAULT_FORM, "label": shares.default_label(artifact, folder)}, None
+    current = db.get(Version, artifact.current_version_id) if artifact is not None else None
+    if current is not None and current.preview_state == "unsupported":
+        form["viewing_mode"] = "preview_download"   # nothing to view in the browser, so offer the download
     chosen = presets.get_for(g.user, request.args.get("preset", "")) if request.args.get("preset") else None
     if chosen is not None:
         form.update(presets.config_of(chosen))  # choices only; recipients and confirmations are never stored
@@ -112,8 +117,9 @@ def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
         except ValidationError as exc:
             db.rollback()
             form = {**DEFAULT_FORM, **{k: request.form.get(k, "") for k in DEFAULT_FORM
-                                       if k not in ("confirm_public", "notify_first", "watermark")},
-                    "notify_first": request.form.get("notify_first") == "1", "watermark": request.form.get("watermark") == "1"}
+                                       if k not in ("confirm_public", "notify_first", "watermark", "include_subfolders")},
+                    "notify_first": request.form.get("notify_first") == "1", "watermark": request.form.get("watermark") == "1",
+                    "include_subfolders": request.form.get("include_subfolders") == "1"}
             error = _t(exc.key, **exc.params)
     return render_template(
         "admin/share_form.html", target=target, is_folder=folder is not None, form=form, error=error, back=back,
@@ -225,10 +231,12 @@ def preview_as_recipient(share_id: str):
                                next_step={"email": "code", "code": "pin" if share.mode == "email_pin" else "viewer",
                                           "pin": "viewer"}[gate_step])
     if share.folder_id and not request.args.get("file"):
+        from .viewer import folder_listing
+
         files = shares.folder_files(share)
         sizes = {a.id: served[1].size_bytes for a in files if (served := shares.servable(share, a.id))}
-        return render_template("gate/folder.html", share=share, folder=share.folder, files=files, sizes=sizes,
-                               simulation=True, exit_href=here)
+        return render_template("gate/folder.html", share=share, folder=share.folder, sizes=sizes,
+                               simulation=True, exit_href=here, **folder_listing(share, files))
     served = shares.servable(share, request.args.get("file") or None)
     if served is None:
         flash(_t("shares.simulation_unavailable"), "warning")

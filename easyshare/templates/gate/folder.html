@@ -15,11 +15,16 @@
   {% endif %}
 </header>
 <main id="main" class="folder-main" tabindex="-1">
-  <h1 class="mb-3">{{ folder.name }}</h1>
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="mb-0">{{ folder.name }}</h1>
+    {% if can_download_all and simulation %}<span class="btn btn-primary disabled" aria-disabled="true">{{ icon('download') }}{{ t('viewer.download_all') }}</span>
+    {% elif can_download_all %}<a class="btn btn-primary" href="{{ url_for('viewer.download_all', slug=share.slug) }}">{{ icon('download') }}{{ t('viewer.download_all') }}</a>{% endif %}
+  </div>
   <section class="panel p-0">
     {% if files %}
     <ul class="file-list">
       {% for f in files %}
+        {% if paths[f.id] and (loop.first or paths[f.id] != paths[loop.previtem.id]) %}<li class="file-list-folder">{{ icon('folder') }}<span>{{ paths[f.id] }}</span></li>{% endif %}
         <li>
           <a href="{{ url_for('shares.preview_as_recipient', share_id=share.id, step='viewer', file=f.id) if simulation else url_for('viewer.folder_file', slug=share.slug, artifact_id=f.id) }}">
             {{ icon(kind_icon(f.kind, 'file')) }}

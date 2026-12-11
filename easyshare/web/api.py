@@ -275,6 +275,7 @@ def share_json(s: Share) -> dict:
         "fixed_version_id": s.fixed_version_id, "viewing_mode": s.viewing_mode, "starts_at": iso(s.starts_at),
         "expires_at": iso(s.expires_at), "recipient_count": len(s.recipients), "created_at": iso(s.created_at),
         "watermark": shares.watermark_on(s), "notify_first": s.notify_first, "created_via": s.created_via,
+        "include_subfolders": s.include_subfolders,
     }
 
 
@@ -483,7 +484,8 @@ def file_activity(file_id: str):
 # --- Links -------------------------------------------------------------------------------
 
 SHARE_FIELDS = {"label", "mode", "pin_strategy", "recipients", "viewing_mode", "expires_at", "never_expires",
-                "starts_at", "version_policy", "slug", "confirm_public", "watermark", "notify_first"}
+                "starts_at", "version_policy", "slug", "confirm_public", "watermark", "notify_first",
+                "include_subfolders"}
 
 
 def _share_input() -> shares.ShareInput:
@@ -503,7 +505,7 @@ def _share_input() -> shares.ShareInput:
         starts_at=parse_time(data.get("starts_at"), "starts_at"),
         version_policy=str(data.get("version_policy", "fixed")), slug=str(data.get("slug", "")),
         confirm_public=bool(data.get("confirm_public")), watermark=bool(data.get("watermark")),
-        notify_first=bool(data.get("notify_first")),
+        notify_first=bool(data.get("notify_first")), include_subfolders=bool(data.get("include_subfolders")),
     )
 
 

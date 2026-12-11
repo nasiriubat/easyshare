@@ -10,6 +10,8 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - You can upload a single HTML file, or paste HTML straight into the browser.
 - You can upload a ZIP of linked pages, and it is shared as one small website.
 - You can upload PDFs, images and Word documents.
+- You can upload Excel and PowerPoint files; they are shared for download and are never opened by the server.
+- You can upload CSV, plain text and Markdown files.
 - A new file is published as soon as it is uploaded, and stays private until you create a link.
 - Every upload is checked: the content must match its file type, and oversized or unsafe archives are refused.
 - At upload, Easy Share warns you when a page uses things that will not work when shared, such as scripts from other websites.
@@ -22,6 +24,8 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - Each link can have an end date and a start date.
 - One file can have many links, each with different settings.
 - A folder can be shared with one link that lists its published files.
+- A folder link can include the files in all its subfolders, if you tick that when you create it.
+- A link that only allows viewing cannot be made for a file that cannot be shown in the browser, so nobody gets an empty page.
 - New links get a name automatically, which you can change.
 - You can email the link to the named people with your own message.
 - You can save link settings as presets and duplicate an existing link.
@@ -49,10 +53,12 @@ sentence per point. The second part is the improvement plan: what comes next, in
 ### What the recipient sees
 
 - HTML, websites, images and PDFs open in the browser.
+- CSV files open as a table, and text and Markdown files as readable text (Markdown is not formatted).
 - Word documents open in the browser when the optional converter is installed, and are download-only without it.
 - An optional watermark shows who is viewing.
 - The viewer has a focus mode and full screen.
-- A folder link shows a list, and each file can be opened or downloaded from it.
+- A folder link shows a list grouped by subfolder, and each file can be opened or downloaded from it.
+- "Download all" on a folder link gives every file as one ZIP, when the link allows downloading.
 
 ### Organising
 
@@ -136,12 +142,15 @@ phone-width check, like the steps before it.
 - API and MCP: restore a link, list what is shared with you, and twelve more MCP tools.
 - Lists as cards and a bottom navigation bar on phones.
 
-### Step 2: more file types and easier downloads
+### Step 2: more file types and easier downloads (done, 11 December 2026)
 
-- Excel, PowerPoint, CSV and text files accepted as download-only.
+- Excel and PowerPoint files accepted as download-only.
+- CSV, plain text and Markdown files accepted, with a preview.
 - "Download all" as one ZIP on a folder link.
 - Folder links that include subfolders.
-- Preview for CSV, plain text and Markdown.
+
+Left for later from this step: formatting Markdown (headings, lists) in the preview, and more
+download-only types such as older Office formats and video.
 
 ### Step 3: managing guests
 

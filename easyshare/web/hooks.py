@@ -31,7 +31,8 @@ TOTP_SETUP_ENDPOINTS = {"admin.profile", "admin.profile_totp", "admin.profile_pa
 ICON_DIR = Path(__file__).parent.parent / "static" / "icons"
 _ICON_NAME = re.compile(r"^[a-z0-9-]+$")
 _icon_cache: dict[str, str] = {}
-KIND_ICONS = {"html": "file-code", "site": "globe", "pdf": "file-text", "docx": "file-text", "image": "image"}
+KIND_ICONS = {"html": "file-code", "site": "globe", "pdf": "file-text", "docx": "file-text", "image": "image",
+              "text": "file-text", "office": "file"}
 
 
 def cfg() -> Config:

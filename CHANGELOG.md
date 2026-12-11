@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- More file types. Excel (`.xlsx`) and PowerPoint (`.pptx`) upload as download-only files; CSV, text and Markdown upload and open in a viewer that escapes every character (CSV as a table). A view-only link to a file that cannot be shown is refused, and the form offers "view and download" for such files.
+- Folder links can include subfolders (`include_subfolders`, chosen when the link is made; existing links are unchanged). Every rule about what a move, an upload or a publish would expose also looks at links on the folders above.
+- "Download all" on a folder link: one ZIP with the files in their subfolders, when the link allows downloading.
+
 - Guest accounts and "Shared with me". A person named on a link can ask for a sign-in link by email (no password), and sees everything shared with their address on one page; links that name them open without a further emailed code. A guest account can reach nothing else. Admins can add guests, and let one upload and share by changing the role to publisher. Publishers without a password can sign in the same way; owner and admin cannot.
 - Make a copy of a file, from the file page, in bulk, through the API (`POST /files/{id}/copy`) and MCP.
 - API: `POST /shares/{id}/restore` and `GET /shared`. Adding recipients now returns the people just added.
