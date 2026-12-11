@@ -16,13 +16,16 @@ from markupsafe import Markup
 from ..config import Config
 from ..db import db
 from ..models import Folder
-from ..services import auth, errors, folders, settings, stats
+from ..services import auth, errors, folders, settings, shares, stats
 
 CSRF_COOKIE = "es_csrf"
 LANG_COOKIE = "es_lang"
 THEME_COOKIE = "es_theme"
 THEMES = ("system", "light", "dark")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+# Everything a guest account may request outside the links shared with it (/s/...).
+GUEST_ENDPOINTS = {"shared.index", "auth.logout", "auth.set_language", "auth.set_theme", "static", "branding.logo",
+                   "branding.theme"}
 TOTP_SETUP_ENDPOINTS = {"admin.profile", "admin.profile_totp", "admin.profile_password", "auth.logout", "auth.set_language",
                         "auth.set_theme", "static", "branding.theme", "branding.logo", None}
 ICON_DIR = Path(__file__).parent.parent / "static" / "icons"
@@ -157,8 +160,17 @@ def register(app: Flask) -> None:
         theme = g.user.theme if g.user else request.cookies.get(THEME_COOKIE, "system")
         g.theme = theme if theme in THEMES else "system"
 
+        # A guest account reaches its own page, the links shared with it and sign-out. Nothing else:
+        # this one check is what keeps every page for files, links, users and settings closed to it.
+        if (g.user is not None and g.user.role == "guest" and request.endpoint not in GUEST_ENDPOINTS
+                and not request.path.startswith(("/api/", "/s/"))):
+            if request.method in SAFE_METHODS:
+                return redirect(url_for("shared.index"))
+            abort(403)
+
         # When the owner requires two-factor sign-in, accounts without it can only set it up.
-        if (g.user is not None and not g.user.totp_enabled and settings.get("require_totp")
+        # Guests are exempt: they have no password to protect and prove their address by email each time.
+        if (g.user is not None and g.user.role != "guest" and not g.user.totp_enabled and settings.get("require_totp")
                 and request.endpoint not in TOTP_SETUP_ENDPOINTS and not request.path.startswith(("/api/", "/s/"))):
             g.must_enroll = True
             if request.method in SAFE_METHODS:
@@ -252,6 +264,7 @@ def register(app: Flask) -> None:
             "totp_required": bool(settings.get("require_totp")) if "site_name" in g else False,
             "kind_icon": KIND_ICONS.get,
             "nav_folders": (lambda: folders.tree_for(g.user)) if g.get("user") else (lambda: []),
+            "nav_shared": (lambda: len(shares.shared_with(g.user, cfg()))) if g.get("user") else (lambda: 0),
             "nav_errors": errors.count if g.get("user") and g.user.role in ("owner", "admin") else (lambda: 0),
         }
 

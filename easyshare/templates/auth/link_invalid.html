@@ -1,0 +1,8 @@
+{% extends "auth/base.html" %}
+{% block title %}{{ t('link.invalid_title') }}{% endblock %}
+{% block content %}
+<h1 class="gate-title">{{ t('link.invalid_title') }}</h1>
+<p class="text-secondary">{{ t('link.invalid') }}</p>
+{% if can_link %}<a class="btn btn-primary w-100 mb-2" href="{{ url_for('auth.link_request') }}">{{ t('link.again') }}</a>{% endif %}
+<a class="btn btn-outline-secondary w-100" href="{{ url_for('auth.login') }}">{{ t('login.title') }}</a>
+{% endblock %}

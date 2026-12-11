@@ -326,7 +326,8 @@ def send_invitations(share: Share, only=None, note: str = "") -> int:
         mailer.send(
             recipient.email_display, _t("mail.invite.subject", sender=g.user.name, site=g.site_name),
             _t("mail.invite.body_note" if note else "mail.invite.body", message=note, sender=g.user.name, url=url,
-               site=g.site_name, how=_t("mail.invite.how." + share.mode, sender=g.user.name),
+               site=g.site_name, how=_t("mail.invite.how." + share.mode, sender=g.user.name) + "\n"
+               + _t("mail.invite.portal", login=cfg().app_url + url_for("auth.login")),
                expiry=share.expires_at.strftime("%Y-%m-%d") if share.expires_at else _t("expiry.never")),
             done=lambda ok, rid=rid: shares.mark_invited(rid, ok))
     if targets:

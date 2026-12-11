@@ -28,7 +28,8 @@ MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 INSTRUCTIONS = (
     "Easy Share publishes files behind access-controlled links. Uploads are private drafts: publish a version, "
     "then create a link. Always ask the human to confirm before (1) creating a public link or publishing with "
-    "confirm_public, (2) revoking a link, or (3) anything that changes who can see content. Prefer mode 'pin' or "
+    "confirm_public, (2) revoking or restoring a link, (3) adding or removing people on a link or emailing them, "
+    "(4) moving a file to the trash, or (5) anything else that changes who can see content. Prefer mode 'pin' or "
     "'email' over 'public'. PINs are returned once when a link is created: show them to the human and tell them "
     "to send PINs separately from the link. Never put a PIN into an uploaded file or a link label."
 )
@@ -217,8 +218,82 @@ def update_share_link(client: Client, share_id: str, label: str = "", viewing_mo
 
 
 def revoke_share_link(client: Client, share_id: str) -> dict:
-    """Stop a link working for everyone. This cannot be undone."""
+    """Stop a link working for everyone. It can be restored later with restore_share_link."""
     return client.call("POST", f"/shares/{_seg(share_id)}/revoke")
+
+
+def restore_share_link(client: Client, share_id: str, confirm_public: bool = False) -> dict:
+    """Make a revoked link work again: same address, same PIN, same people."""
+    return client.call("POST", f"/shares/{_seg(share_id)}/restore", {"confirm_public": bool(confirm_public)})
+
+
+def copy_artifact(client: Client, artifact_id: str) -> dict:
+    """Make a separate copy of a file, with its current version and no links."""
+    return client.call("POST", f"/files/{_seg(artifact_id)}/copy")
+
+
+def update_artifact(client: Client, artifact_id: str, name: str = "", description: Optional[str] = None,
+                    folder_id: Optional[str] = None, tags: Optional[list[str]] = None, confirm_public: bool = False) -> dict:
+    """Rename a file, change its description or tags, or move it. folder_id "" moves it out of
+    every folder. Moving into a publicly shared folder needs confirm_public."""
+    body: dict[str, Any] = {}
+    if name:
+        body["name"] = name
+    if description is not None:
+        body["description"] = description
+    if folder_id is not None:
+        body["folder_id"] = folder_id or None
+        body["confirm_public"] = bool(confirm_public)
+    if tags is not None:
+        body["tags"] = list(tags)
+    if not body:
+        raise EasyShareError(0, "bad_input", "Give at least one thing to change.")
+    return client.call("PATCH", f"/files/{_seg(artifact_id)}", body)
+
+
+def trash_artifact(client: Client, artifact_id: str) -> dict:
+    """Move a file to the trash. Its links are revoked. It stays in the trash for 30 days."""
+    return client.call("DELETE", f"/files/{_seg(artifact_id)}")
+
+
+def restore_artifact(client: Client, artifact_id: str) -> dict:
+    """Take a file out of the trash. Its links stay revoked until each is restored."""
+    return client.call("POST", f"/files/{_seg(artifact_id)}/restore")
+
+
+def list_folders(client: Client, limit: int = 100, offset: int = 0) -> dict:
+    """Your folders."""
+    return client.call("GET", "/folders", query={"limit": limit, "offset": offset})
+
+
+def create_folder(client: Client, name: str, parent_id: str = "") -> dict:
+    """Create a folder, optionally inside another one."""
+    return client.call("POST", "/folders", {"name": name, "parent_id": parent_id or None})
+
+
+def list_recipients(client: Client, share_id: str, limit: int = 100, offset: int = 0) -> dict:
+    """The people on a link's list, and whether each has opened it. Never includes PINs."""
+    return client.call("GET", f"/shares/{_seg(share_id)}/recipients", query={"limit": limit, "offset": offset})
+
+
+def add_recipients(client: Client, share_id: str, recipients: list[str]) -> dict:
+    """Add people to a link's list (email addresses, or names for a link with personal PINs)."""
+    return client.call("POST", f"/shares/{_seg(share_id)}/recipients", {"recipients": list(recipients)})
+
+
+def remove_recipient(client: Client, share_id: str, recipient_id: str) -> dict:
+    """Take one person off a link. They are signed out of it at once."""
+    return client.call("DELETE", f"/shares/{_seg(share_id)}/recipients/{_seg(recipient_id)}")
+
+
+def send_invitations(client: Client, share_id: str) -> dict:
+    """Email the link to the people on its list who have not been invited recently."""
+    return client.call("POST", f"/shares/{_seg(share_id)}/invitations")
+
+
+def list_shared_with_me(client: Client, limit: int = 25, offset: int = 0) -> dict:
+    """What other people shared with this account: links that work right now."""
+    return client.call("GET", "/shared", query={"limit": limit, "offset": offset})
 
 
 def get_access_logs(client: Client, artifact_id: str = "", share_id: str = "", limit: int = 50, offset: int = 0) -> dict:
@@ -229,8 +304,10 @@ def get_access_logs(client: Client, artifact_id: str = "", share_id: str = "", l
     return client.call("GET", path, query={"limit": limit, "offset": offset})
 
 
-TOOLS = (upload_html, upload_artifact, list_artifacts, get_artifact, create_version, publish_version,
-         create_share_link, list_share_links, update_share_link, revoke_share_link, get_access_logs)
+TOOLS = (upload_html, upload_artifact, list_artifacts, get_artifact, update_artifact, copy_artifact, trash_artifact,
+         restore_artifact, create_version, publish_version, list_folders, create_folder,
+         create_share_link, list_share_links, update_share_link, revoke_share_link, restore_share_link,
+         list_recipients, add_recipients, remove_recipient, send_invitations, list_shared_with_me, get_access_logs)
 
 
 def build_server(client: Client):

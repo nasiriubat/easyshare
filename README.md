@@ -10,8 +10,11 @@ Share HTML pages, small websites, PDFs and images through links you control.
 
 Easy Share is a small self-hosted server. You upload a file, it stays private, and you
 hand out links that are protected by a PIN, limited to named email addresses, or public
-if you say so explicitly. Recipients never need an account. You can see who opened what,
-and take access away at any time.
+if you say so explicitly. Recipients need no account and no password. You can see who
+opened what, and take access away at any time.
+
+A full list of what it does, in plain sentences, and what is planned next:
+[docs/features-and-roadmap.md](docs/features-and-roadmap.md).
 
 It exists because "nobody will guess this URL" is not access control. Dashboards,
 reports and prototypes exported as HTML tend to end up on public static hosting; Easy Share
@@ -29,6 +32,9 @@ gives them the same convenience with a real gate in front.
   their email), specific people plus a PIN, or anyone with the link. One file can have
   many links, each with its own expiry, start time and view/download rule.
 - **Share a folder** with one link that lists every published file in it.
+- **Shared with me**: a person a link names can sign in with a link sent to their email,
+  with no password, and see everything shared with their address on one page. Such a
+  guest account can do nothing else; an admin can later let it upload and share.
 - **Revoke** a link, a single recipient, or change the PIN or the address. It takes
   effect on the next request, including for pages already open.
 - **Invite and follow up**: email the link to the people on the list, and get a note the
@@ -38,7 +44,7 @@ gives them the same convenience with a real gate in front.
 - **Versions**: the first upload of a file is published at once, a replacement is a draft until you publish it; roll back at any time.
   Links can stay on one version or follow the latest.
 - **Organise** with nested folders, tags, favourites, search, sorting, list or grid view
-  and bulk actions. Save link settings as presets, duplicate a link, and preview exactly
+  and bulk actions. Move, copy and delete files; deleted files wait 30 days in the trash. Save link settings as presets, duplicate a link, and preview exactly
   what a recipient will see.
 - **Overview** that starts with what needs your attention (links about to end, refused
   sign-ins, drafts waiting to be published), then recent files, activity and the week's numbers.
@@ -49,7 +55,20 @@ gives them the same convenience with a real gate in front.
   **MCP server** so AI agents can upload and share under the same rules.
 - **Make it yours**: site name, logo, accent colour and footer; edit any text or add a
   language in the browser. English and Finnish are included.
-- Light and dark theme, works on phones.
+- Light and dark theme. On a phone, lists become cards and the main pages sit in a bar at
+  the bottom.
+
+## Who can do what
+
+| Role | Signs in with | Can do |
+|---|---|---|
+| Guest | A link sent to their email | Open what is shared with their address. Nothing else. |
+| Publisher | Password, or an emailed link if they have no password | Upload, organise and share their own files |
+| Admin | Password | The same for everyone's files, and manage publishers and guests |
+| Owner | Password | Everything, including settings and admins |
+
+A guest account appears by itself the first time a recipient signs in; an admin can also
+add one. To let a guest upload and share, an admin changes their role to publisher.
 
 ## How uploaded HTML is kept contained
 
@@ -174,17 +193,19 @@ below before you rely on it.
 
 What has been verified, and how:
 
-- **Automated tests** (242) cover authorization, the recipient gate, uploads, isolation
-  headers, the API, the MCP server and every security fix. They run on each push.
+- **Automated tests** (279) cover authorization, the recipient gate, guest accounts,
+  uploads, isolation headers, the API (36 operations), the MCP server (23 tools) and every
+  security fix. They run on each push.
 - **End-to-end walkthrough** in a real browser, as an administrator, a publisher and a
-  recipient: every page and every kind of link, the REST API (all 33 operations) and the
-  MCP server (all 11 tools) against a running install.
+  recipient, was done for the first release: every page and every kind of link, the REST
+  API and the MCP server against a running install. Features added since (guest sign-in,
+  Shared with me, copy, the phone layout) were checked in a browser one by one.
 - **Isolation in real browsers**: a hostile test page (`tests/fixtures/attack.html`) is
   blocked on all 15 escape attempts in Chromium, Firefox and WebKit
   (`tests/browser/isolation_check.py`).
 - **Production stack**: `compose.prod.yaml` has been run with Caddy and HTTPS on two
-  local host names. It has not yet been run on a public server with public DNS and
-  Let's Encrypt certificates, so treat your first deploy as the test.
+  local host names, and the same containers run on one public server behind Caddy with
+  Let's Encrypt certificates.
 - **Accessibility**: an automated audit (axe) reports no violations on the application's
   own admin pages. The bundled API reference (Swagger UI) has contrast issues of its own,
   and nothing has been tested with a screen reader yet.

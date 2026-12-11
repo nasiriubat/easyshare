@@ -102,9 +102,31 @@ def landing(slug: str):
         if share.folder_id:
             return _folder_index(share, session)
         return _view(share, session, None)
+    admitted = _admit_account(share, session)
+    if admitted is not None:
+        return admitted
     _event("share.gate", share, session)
     db.commit()
     return _gate(share, session)
+
+
+def _admit_account(share: Share, session: Optional[Session]):
+    """Someone signed in to this site whose address is on the link's list skips the emailed
+    code: their sign-in already proved the address. A PIN, if the link has one, is still asked."""
+    user = g.get("user")
+    if user is None or share.mode not in ("email", "email_pin") or (session is not None and session.auth_stage != "preauth"):
+        return None
+    recipient = shares.recipient_for(share, user.email_norm)
+    if recipient is None:
+        return None
+    if session is not None:
+        session.revoked_at = clock.now()
+    stage = "pin_pending" if share.mode == "email_pin" else "full"
+    token = shares.start_viewer_session(share, stage, "email_account", recipient=recipient)
+    audit.record("share.auth", actor_type="recipient", share_id=share.id, artifact_id=share.artifact_id,
+                 recipient_id=recipient.id, metadata={"auth": "email_account", "complete": stage == "full"})
+    db.commit()
+    return _set_cookie(redirect(url_for("viewer.landing", slug=share.slug)), share, token)
 
 
 @bp.route("/<slug>/f/<artifact_id>")
@@ -184,7 +206,7 @@ def verify_pin(slug: str):
         return _gate(share, session, _t("gate.bad_pin"), 401)
 
     if share.mode == "email_pin":
-        method = "email_otp+pin_" + share.pin_strategy
+        method = session.auth_method + "+pin_" + share.pin_strategy
         recipient = session.recipient
     else:
         method = "pin_" + share.pin_strategy
@@ -266,7 +288,8 @@ def leave(slug: str):
     if session is not None:
         session.revoked_at = clock.now()
         db.commit()
-    response = redirect(url_for("viewer.landing", slug=slug))
+    # Someone signed in to the site would be let straight back in, so they return to their list.
+    response = redirect(url_for("shared.index") if g.get("user") is not None else url_for("viewer.landing", slug=slug))
     response.delete_cookie(_cookie_name(share), path="/")
     return response
 

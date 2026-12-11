@@ -315,6 +315,20 @@ def scan_compatibility(bundle: Path) -> list[str]:
     return found
 
 
+def copy_version_files(cfg: Config, storage_key: str) -> str:
+    """Duplicate one version's stored files under a new key and return that key."""
+    key = secrets.token_hex(16)
+    final = version_dir(cfg, key)
+    _private_dir(final.parent)
+    try:
+        shutil.copytree(version_dir(cfg, storage_key), final, symlinks=True)
+        final.chmod(0o700)
+    except BaseException:
+        shutil.rmtree(final, ignore_errors=True)
+        raise
+    return key
+
+
 def remove_version_files(cfg: Config, storage_key: str) -> None:
     shutil.rmtree(version_dir(cfg, storage_key), ignore_errors=True)
 

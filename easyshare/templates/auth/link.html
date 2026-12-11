@@ -1,0 +1,20 @@
+{% extends "auth/base.html" %}
+{% block title %}{{ t('link.title') }}{% endblock %}
+{% block content %}
+<h1 class="gate-title">{{ t('link.title') }}</h1>
+{% if sent %}
+<div class="alert alert-success d-flex gap-2 align-items-start" role="status">{{ icon('check') }}<div>{{ t('link.sent') }}</div></div>
+<a class="btn btn-outline-secondary w-100" href="{{ url_for('auth.login') }}">{{ t('forgot.back') }}</a>
+{% else %}
+<p class="text-secondary">{{ t('link.intro') }}</p>
+<form method="post" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="mb-4">
+    <label class="form-label" for="email">{{ t('field.email') }}</label>
+    <input class="form-control" id="email" name="email" type="email" autocomplete="email" required autofocus>
+  </div>
+  <button class="btn btn-primary w-100">{{ t('link.submit') }}</button>
+</form>
+<p class="gate-help"><a href="{{ url_for('auth.login') }}">{{ t('forgot.back') }}</a></p>
+{% endif %}
+{% endblock %}

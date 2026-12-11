@@ -36,7 +36,7 @@ def create_app(config: Optional[Config] = None) -> Flask:
     bind(engine)
     app.extensions["translator"] = Translator(cfg.data_dir / "locales")
 
-    from .web import admin, api, auth, files, hooks, manage, settings, shares, viewer
+    from .web import admin, api, auth, files, hooks, manage, settings, shared, shares, viewer
 
     hooks.register(app)
     app.register_blueprint(auth.bp)
@@ -45,6 +45,7 @@ def create_app(config: Optional[Config] = None) -> Flask:
     app.register_blueprint(shares.bp)
     app.register_blueprint(viewer.bp)
     app.register_blueprint(manage.bp)
+    app.register_blueprint(shared.bp)
     app.register_blueprint(api.bp)
     app.register_blueprint(settings.bp)
     app.register_blueprint(settings.branding)

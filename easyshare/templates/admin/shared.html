@@ -1,0 +1,24 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('nav.shared') }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ t('nav.shared') }}</h1><p class="text-secondary mb-0">{{ t('shared.intro', email=current_user.email_display) }}</p></div></div>
+{% if rows %}
+<ul class="shared-list">
+  {% for share, recipient in rows %}
+  {% set target = share.folder if share.folder_id else share.artifact %}
+  <li class="shared-item">
+    <span class="shared-icon">{{ icon('folder' if share.folder_id else kind_icon(target.kind, 'file')) }}</span>
+    <div class="shared-main">
+      <a class="shared-name" href="{{ url_for('viewer.landing', slug=share.slug) }}">{{ target.name }}</a>
+      {% if recipient.first_opened_at is none %}<span class="badge badge-status badge-status-active">{{ t('shared.new') }}</span>{% endif %}
+      <div class="row-note">{{ t('shared.from', name=share.creator.name) }} · {{ recipient.created_at|day }} · {{ t('shared.until', date=share.expires_at|day) if share.expires_at else t('shared.no_end') }}</div>
+      <div class="row-note">{{ t('shared.folder') ~ ' · ' if share.folder_id else '' }}{{ t('shared.can.' ~ share.viewing_mode) }}{% if share.mode == 'email_pin' %} · {{ t('shared.needs_pin') }}{% endif %}</div>
+    </div>
+    <a class="btn btn-primary shared-open" href="{{ url_for('viewer.landing', slug=share.slug) }}" aria-label="{{ t('shared.open') }}: {{ target.name }}">{{ t('shared.open') }}</a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<section class="panel"><p class="empty">{{ t('shared.empty') }}<br>{{ t('shared.empty_help') }}</p></section>
+{% endif %}
+{% endblock %}

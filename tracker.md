@@ -1,7 +1,7 @@
 # Easy Share tracker
 
 Status values: **done**, **doing**, **not done**. "Done" means the code exists and its tests pass.
-Spec: [docs/design.md](docs/design.md). Totals: 99 done, 0 partly done, 2 not done.
+Spec: [docs/design.md](docs/design.md). Totals: 101 done, 0 partly done, 2 not done.
 
 ## Foundation
 
@@ -15,7 +15,7 @@ Spec: [docs/design.md](docs/design.md). Totals: 99 done, 0 partly done, 2 not do
 | Local Bootstrap, icons, Swagger UI, PDF.js (no CDN) | done |  |
 | Admin shell: sidebar, light/dark/system theme | done | No icon beside the site name |
 | CLI: `init`, `migrate`, `doctor`, `serve`, `worker`, `cleanup`, `backup`, `restore` | done |  |
-| Tests and CI workflow | done | 242 tests pass locally; the same suite runs on GitHub for every push and passes there |
+| Tests and CI workflow | done | 279 tests pass locally; the same suite runs on GitHub for every push and passes there |
 
 ## Accounts
 
@@ -24,7 +24,9 @@ Spec: [docs/design.md](docs/design.md). Totals: 99 done, 0 partly done, 2 not do
 | First administrator from `.env` (no built-in default password) | done | The example password is refused |
 | Login, logout, server-side sessions, idle/absolute expiry | done |  |
 | Login, two-factor and password re-check rate limiting | done |  |
-| Roles: owner / admin / publisher | done |  |
+| Roles: owner / admin / publisher / guest | done | A guest only opens what is shared with their address |
+| Sign-in by emailed one-time link (guests and publishers) | done | 15 minutes, used by pressing a button; never for owner or admin |
+| "Shared with me" page | done | Only links that name the address and work right now; opened through the link itself |
 | User management: create, edit, suspend, reactivate, reset, sign out everywhere | done | Icon buttons in an Actions column; list is searched and paged on the server |
 | Delete a user | done | Only an account that owns no files, folders or links; otherwise suspend it |
 | One-time account setup / password reset links | done |  |

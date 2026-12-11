@@ -11,7 +11,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from . import clock
 from .db import Base
 
-ROLES = ("owner", "admin", "publisher")
+# A guest can only open what was shared with their address; the other roles can upload and share.
+ROLES = ("owner", "admin", "publisher", "guest")
 USER_STATUSES = ("pending", "active", "suspended")
 
 
@@ -78,6 +79,22 @@ class AccountToken(Base):
     created_at: Mapped[datetime] = mapped_column(default=clock.now)
 
     user: Mapped[User] = relationship()
+
+
+class LoginLink(Base):
+    """A one-time sign-in link sent by email. Bound to an address, not to an account, so a
+    person who was only ever a recipient can use it; the account is created when it is used."""
+
+    __tablename__ = "login_links"
+    __table_args__ = (Index("ix_login_links_email", "email_norm"), Index("ix_login_links_expires", "expires_at"))
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    email_norm: Mapped[str] = mapped_column(String(320))
+    email_display: Mapped[str] = mapped_column(String(320))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column()
+    used_at: Mapped[Optional[datetime]] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(default=clock.now)
 
 
 class Session(Base):

@@ -57,6 +57,7 @@
       <label class="visually-hidden" for="bulk-action">{{ t('bulk.action') }}</label>
       <select class="form-select form-select-sm w-auto" id="bulk-action" name="action" data-bulk-action>
         <option value="move">{{ t('bulk.move') }}</option>
+        <option value="copy">{{ t('bulk.copy') }}</option>
         <option value="tag">{{ t('bulk.tag') }}</option>
         <option value="trash">{{ t('bulk.trash') }}</option>
       </select>
@@ -92,7 +93,7 @@
   </ul>
   {% else %}
   <div class="table-responsive">
-    <table class="table align-middle mb-0">
+    <table class="table table-stack align-middle mb-0">
       <thead><tr>
         <th scope="col" class="cell-check"><input class="form-check-input" type="checkbox" aria-label="{{ t('bulk.select_all') }}" data-bulk-all></th>
         <th scope="col">{{ t('field.name') }}</th><th scope="col" class="hide-sm">{{ t('files.type') }}</th>
@@ -103,7 +104,7 @@
       {% for f, exp in rows %}
         <tr>
           <td class="cell-check"><input class="form-check-input" type="checkbox" name="ids" value="{{ f.id }}" form="bulk-form" aria-label="{{ t('bulk.select', name=f.name) }}" data-bulk-item></td>
-          <td>
+          <td class="cell-name">
             <a class="file-link" href="{{ url_for('files.detail', artifact_id=f.id) }}">{{ icon(kind_icon(f.kind, 'file')) }}<span>{{ f.name }}</span></a>
             {% if f.tags or (current_user.role != 'publisher' and f.owner_id != current_user.id) %}
             <div class="file-sub">

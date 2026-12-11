@@ -216,6 +216,21 @@ def detail(artifact_id: str):
     )
 
 
+@bp.route("/<artifact_id>/copy", methods=["POST"])
+@login_required
+def copy(artifact_id: str):
+    artifact = _artifact(artifact_id)
+    try:
+        twin = artifacts.copy(g.user, cfg(), artifact)
+        db.commit()
+    except ValidationError as exc:
+        db.rollback()
+        flash(_t(exc.key, **exc.params), "danger")
+        return redirect(url_for("files.detail", artifact_id=artifact.id))
+    flash(_t("files.copied" if twin.current_version_id else "files.copied_draft", name=twin.name), "success")
+    return redirect(url_for("files.detail", artifact_id=twin.id))
+
+
 @bp.route("/<artifact_id>/versions", methods=["POST"])
 @login_required
 def add_version(artifact_id: str):

@@ -475,3 +475,46 @@ a.count-card:hover { border-color: var(--es-border-strong); color: var(--es-text
 .count-card > .icon { width: 1.5rem; height: 1.5rem; color: var(--es-accent); flex: none; }
 .count-value { font-size: 1.375rem; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .count-label { color: var(--es-muted); font-size: 0.8125rem; }
+
+/* Shared with me: one row per item, stacking on narrow screens */
+.shared-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.shared-item { display: flex; align-items: center; gap: .875rem; padding: .875rem 1rem; background: var(--es-surface);
+  border: 1px solid var(--es-border); border-radius: 10px; }
+.shared-icon { color: var(--es-muted); display: inline-flex; flex: none; }
+.shared-main { flex: 1 1 auto; min-width: 0; }
+.shared-name { font-weight: 600; color: var(--es-text); text-decoration: none; overflow-wrap: anywhere; margin-right: .375rem; }
+.shared-name:hover { text-decoration: underline; }
+.shared-main .row-note { padding-left: 0; }
+@media (max-width: 575.98px) {
+  .shared-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .shared-open { grid-column: 1 / -1; }
+}
+
+/* Lists on a phone: each row becomes a small card, so its actions are on screen without scrolling sideways */
+@media (max-width: 767.98px) {
+  .table-stack, .table-stack tbody { display: block; }
+  .table-stack thead { display: none; }
+  .table-stack tr { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; padding: .75rem 1rem;
+    border-bottom: 1px solid var(--es-border); }
+  .table-stack tbody tr:last-child { border-bottom: 0; }
+  .table-stack td { display: block; padding: 0; border: 0; }
+  .table-stack td.cell-check { flex: none; }
+  .table-stack td.cell-name { flex: 1 1 0; min-width: 60%; }
+  .table-stack td.cell-target, .table-stack td.actions { flex: 1 1 100%; }
+  .table-stack td.actions { text-align: left; white-space: normal; }
+}
+
+/* Light/dark switch: show the button for the theme you are not in */
+.theme-switch { display: inline-flex; }
+[data-bs-theme="dark"] .theme-to-dark, [data-bs-theme="light"] .theme-to-light { display: none; }
+html:not([data-bs-theme]) .theme-to-light { display: none; }
+
+/* Phones and tablets: the main places sit in a bar at the bottom; "More" opens the full menu */
+.bottom-nav { position: fixed; inset: auto 0 0 0; z-index: 1030; display: flex; background: var(--es-surface);
+  border-top: 1px solid var(--es-border); padding-bottom: env(safe-area-inset-bottom); }
+.bottom-nav > * { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px; padding: .25rem; font-size: .6875rem; font-weight: 500; color: var(--es-muted);
+  text-decoration: none; background: none; border: 0; }
+.bottom-nav .active { color: var(--es-accent); }
+.bottom-nav .icon { width: 1.25rem; height: 1.25rem; }
+@media (max-width: 991.98px) { .content.has-bottom-nav { padding-bottom: 5rem; } }

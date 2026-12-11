@@ -16,7 +16,7 @@ from sqlalchemy import delete, or_, select
 from .. import __version__, clock
 from ..config import Config
 from ..db import db
-from ..models import AccountToken, ActivityEvent, Artifact, IdempotencyKey, OtpChallenge, Session
+from ..models import AccountToken, ActivityEvent, Artifact, IdempotencyKey, LoginLink, OtpChallenge, Session
 from . import artifacts, leases, ratelimit
 
 AUDIT_RETENTION = timedelta(days=90)
@@ -40,6 +40,7 @@ def cleanup(cfg: Config) -> dict[str, int]:
     counts["email codes"] = db.execute(delete(OtpChallenge).where(OtpChallenge.expires_at < day_ago)).rowcount or 0
     counts["account links"] = db.execute(delete(AccountToken).where(
         AccountToken.expires_at < now - timedelta(days=7))).rowcount or 0
+    counts["sign-in links"] = db.execute(delete(LoginLink).where(LoginLink.expires_at < day_ago)).rowcount or 0
     counts["rate limit counters"] = ratelimit.cleanup()
     counts["API retry keys"] = db.execute(delete(IdempotencyKey).where(IdempotencyKey.expires_at < now)).rowcount or 0
     counts["activity older than 90 days"] = db.execute(delete(ActivityEvent).where(

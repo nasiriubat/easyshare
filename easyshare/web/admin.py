@@ -75,6 +75,9 @@ def user_new():
         try:
             user, token = users.create_user(g.user, form["email"], form["name"], form["role"])
             db.commit()
+            if token is None:   # a guest has no password to choose: they sign in by emailed link
+                flash(_t("users.guest_created", name=user.name), "success")
+                return redirect(url_for("admin.user_list"))
             return render_template("admin/user_link.html", user=user, purpose="setup",
                                    link=url_for("auth.account_token", token=token, _external=True))
         except ValidationError as exc:

@@ -27,7 +27,16 @@ will get an answer within a week. Only the latest release is supported.
   recipient list, and every unavailable link looks the same.
 - **Credentials are stored as hashes.** Passwords and PINs use Argon2id; tokens, sessions
   and emailed codes are stored as digests. PINs and API tokens are shown once.
-- **Guessing is rate limited** for sign-in, two-factor codes, PINs and emailed codes.
+- **Guessing is rate limited** for sign-in, two-factor codes, PINs, emailed codes and
+  requests for sign-in or reset links.
+- **Guest accounts are fenced in.** A guest signs in with a one-time link sent to their
+  email (valid 15 minutes, used by pressing a button, so a mail scanner that opens it does
+  not use it up). One central check lets a guest request only their "Shared with me" page,
+  the links that name their address and sign-out; every page for files, links, users and
+  settings, and the whole API, is closed to them. The list shows only links that name their
+  address and work right now, and each is opened through the link itself, so its end date,
+  view-or-download rule, PIN and revocation apply unchanged. Owner and admin accounts can
+  never sign in by emailed link, and two-factor sign-in is still asked where it is on.
 - **Secrets at rest are encrypted.** Two-factor secrets and a mail password entered in
   Settings are encrypted with a key that lives only in `.env`, so a copy of the database
   alone does not reveal them. Only the owner can change mail settings, and the mail server
@@ -45,7 +54,8 @@ will get an answer within a week. Only the latest release is supported.
   end-to-end encrypted; use an encrypted disk if the hosting requires it.
 - **An authorized recipient.** Anyone who can view a file can copy, screenshot or forward
   its content. "View only" removes the download button; it is not copy protection.
-- **Identity beyond the mailbox.** An emailed code proves access to that mailbox. A PIN
+- **Identity beyond the mailbox.** An emailed code or sign-in link proves access to that
+  mailbox, so a guest account is exactly as safe as the mailbox behind it. A PIN
   proves knowledge of the PIN. A personal PIN is attributed to a name you typed, and is
   labelled "not verified" in the activity log.
 - **A lease in the wrong hands.** A content lease is a bearer value in a URL, valid for
@@ -70,7 +80,7 @@ will get an answer within a week. Only the latest release is supported.
   Docker setup runs them as separate containers.
 - Rate limits count attempts in the database; under many simultaneous requests a limit
   can be exceeded by a few attempts before it takes hold.
-- Asking for an email code gives the same answer for listed and unlisted addresses, but a
+- Asking for an email code, a sign-in link or a password reset gives the same answer for listed and unlisted addresses, but a
   listed address causes slightly more work on the server. Whether that difference can be
   measured from outside has not been ruled out.
 - Email delivery was tested against a fake sender, not a range of real mail servers.

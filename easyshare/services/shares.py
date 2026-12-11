@@ -664,6 +664,23 @@ def recipient_active(recipient: Recipient) -> bool:
     return recipient.expires_at is None or recipient.expires_at > clock.now()
 
 
+def recipient_for(share: Share, email_norm: str) -> Optional[Recipient]:
+    """The live grant an address has on a link, if any."""
+    recipient = db.scalar(select(Recipient).where(Recipient.share_id == share.id, Recipient.email_norm == email_norm))
+    return recipient if recipient is not None and recipient_active(recipient) else None
+
+
+def shared_with(user: User, cfg: Config) -> list[tuple[Share, Recipient]]:
+    """Everything a signed-in person can open because a link names their address: only
+    links that work right now, newest first. PIN and public links never appear here."""
+    rows = db.execute(
+        select(Share, Recipient).join(Recipient, Recipient.share_id == Share.id)
+        .where(Recipient.email_norm == user.email_norm, Recipient.revoked_at.is_(None), Share.revoked_at.is_(None))
+        .order_by(Recipient.created_at.desc()))
+    return [(share, recipient) for share, recipient in rows
+            if recipient_active(recipient) and state(share, cfg) == "active"]
+
+
 def verify_pin(cfg: Config, share: Share, pin: str,
                bound_recipient: Optional[Recipient] = None) -> tuple[bool, Optional[Recipient]]:
     """Check a PIN for this share. With `bound_recipient` (email + PIN mode) a personal
@@ -803,7 +820,7 @@ def viewer_identity(session: Session) -> tuple[str, str]:
     """(label, kind): kind is verified, unverified or anonymous. Only an email confirmed
     by a code is ever called verified."""
     recipient = session.recipient
-    if recipient is not None and recipient.email_norm and session.auth_method.startswith("email_otp"):
+    if recipient is not None and recipient.email_norm and session.auth_method.startswith(("email_otp", "email_account")):
         return recipient.email_display, "verified"
     if recipient is not None:
         return recipient.label, "unverified"

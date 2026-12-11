@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Guest accounts and "Shared with me". A person named on a link can ask for a sign-in link by email (no password), and sees everything shared with their address on one page; links that name them open without a further emailed code. A guest account can reach nothing else. Admins can add guests, and let one upload and share by changing the role to publisher. Publishers without a password can sign in the same way; owner and admin cannot.
+- Make a copy of a file, from the file page, in bulk, through the API (`POST /files/{id}/copy`) and MCP.
+- API: `POST /shares/{id}/restore` and `GET /shared`. Adding recipients now returns the people just added.
+- MCP: twelve more tools, for renaming, moving, copying, trashing and restoring files, folders, recipients, invitations, restoring a link and listing what is shared with you.
+- Phones: file, link, user and trash lists show each row as a card with its actions; the main pages are in a bar at the bottom of the screen.
+- The theme control is one light/dark button.
+
 - Uploading in the browser publishes the first version, so a new file can be shared straight away. It is still private: only a link exposes a file. An upload into a folder that is already shared by a link stays a draft, and so do uploads through the API and every later version.
 - Link names are optional. A new link is named after its file or folder ("Report", then "Report (2)"); the form suggests the name and the API accepts a missing `label`.
 - A revoked link can be restored from its page: the same address, PINs and recipients work again. Restoring a public link asks for the public confirmation.

@@ -1,0 +1,176 @@
+# Easy Share: features and improvement plan
+
+Status on 11 December 2026. The first part lists what Easy Share does today, one plain
+sentence per point. The second part is the improvement plan: what comes next, in order.
+
+## What we have
+
+### Uploading and file types
+
+- You can upload a single HTML file, or paste HTML straight into the browser.
+- You can upload a ZIP of linked pages, and it is shared as one small website.
+- You can upload PDFs, images and Word documents.
+- A new file is published as soon as it is uploaded, and stays private until you create a link.
+- Every upload is checked: the content must match its file type, and oversized or unsafe archives are refused.
+- At upload, Easy Share warns you when a page uses things that will not work when shared, such as scripts from other websites.
+
+### Sharing
+
+- A link can be opened by anyone with a PIN, by named people who confirm their email, by named people plus a PIN, or by anyone with the link.
+- Recipients need no account and no password.
+- Each link has its own rule: preview only, preview and download, or download only.
+- Each link can have an end date and a start date.
+- One file can have many links, each with different settings.
+- A folder can be shared with one link that lists its published files.
+- New links get a name automatically, which you can change.
+- You can email the link to the named people with your own message.
+- You can save link settings as presets and duplicate an existing link.
+- A link has a QR code, and its address or PIN can be replaced.
+- Public links can be switched off for the whole installation.
+
+### Shared with me (guest accounts)
+
+- A person named on a link can sign in with only their email address: they get a sign-in link by email.
+- After signing in they see "Shared with me": every file and folder shared with their address, on one page.
+- Each item shows who shared it, when, until when, and whether it is new.
+- A link that names them opens straight away, without another emailed code; a PIN is still asked where the link has one.
+- A guest account is created by itself the first time a recipient signs in, and an admin can also add one.
+- A guest can open what is shared with them and nothing else.
+- An admin can let a guest upload and share by changing their role to publisher.
+
+### Control after sharing
+
+- You can revoke a link, and restore it later with the same address.
+- You can remove a single person from a link.
+- You can pause all sharing of one file with one action.
+- Changes take effect on the next request, also for pages that are already open.
+- A link whose file was deleted says so and cannot be restored by mistake.
+
+### What the recipient sees
+
+- HTML, websites, images and PDFs open in the browser.
+- Word documents open in the browser when the optional converter is installed, and are download-only without it.
+- An optional watermark shows who is viewing.
+- The viewer has a focus mode and full screen.
+- A folder link shows a list, and each file can be opened or downloaded from it.
+
+### Organising
+
+- Files live in nested folders and can have tags and favourites.
+- A file can be moved to another folder, copied, renamed and deleted, one at a time or several at once.
+- Deleted files go to a trash, can be restored, and are removed after 30 days.
+- Files can be searched, sorted and shown as a list or a grid.
+- A replacement upload is a draft until you publish it, and you can go back to an older version.
+- A link can stay on one version or follow the latest.
+- Every inner page has a breadcrumb back to the folder and the file list.
+
+### Monitoring
+
+- The overview starts with what needs attention, such as links about to end and refused sign-ins.
+- Each link row shows how often it was opened and when it was last opened.
+- Each file page shows its recent activity.
+- The activity log records opens, downloads and refused attempts, and can be exported as CSV.
+- You get an email the first time each invited person opens a link.
+- An error log shows background problems, such as an email that could not be sent.
+
+### Accounts and sign-in
+
+- There are four roles: owner, admin, publisher and guest.
+- Owners and admins sign in with email and password, with optional two-factor sign-in.
+- Publishers sign in with a password, or with an emailed link if they have no password.
+- Guests always sign in with an emailed link.
+- A new publisher or admin gets a one-time link to choose a password, and is signed in afterwards.
+- "Forgot your password?" is shown when email is configured.
+- Other sessions are signed out when a password is reset or a role changes.
+
+### Security
+
+- Uploaded pages are served from a second address in a sandbox, so their scripts can never act as a signed-in user.
+- Uploaded pages cannot reach the network, cookies or browser storage.
+- Content links are short-lived and checked again on every request.
+- PINs and passwords are stored only as hashes, and tokens and sign-in links only as digests.
+- A sign-in link works once, for 15 minutes, and only after pressing a button, so mail scanners cannot use it up.
+- Owner and admin accounts can never sign in by emailed link.
+- One central check keeps every page for files, links, users and settings, and the whole API, closed to guests.
+- Sign-in, PIN, email-code, sign-in-link and password-reset attempts are rate-limited.
+- Pages that take an email address give the same answer whether or not the address is known.
+- The mail server password is stored encrypted.
+- The Docker setup runs as a non-root user with a read-only filesystem and no extra privileges.
+- Security headers, secure cookies and HTTPS-only are on in production.
+- A self-check command verifies configuration, storage and the database.
+
+### API and MCP
+
+- A REST API covers files (including copy, move and trash), versions, folders, share links (including restore), recipients, invitations, QR codes, activity and "shared with me".
+- API tokens are personal, expire, can be revoked, and carry only the permissions you pick.
+- A public link through the API needs an explicit confirmation and its own permission.
+- The API has built-in interactive documentation and an OpenAPI file.
+- An MCP server gives AI agents 23 tools for the same things, under the same rules.
+- Guest accounts have no API access.
+
+### Look, phones and languages
+
+- Site name, logo, accent colour and footer can be changed in Settings.
+- English and Finnish are included, and any text can be edited or a language added in the browser.
+- One button switches between light and dark.
+- On a phone, lists show each row as a card with its actions, and the main pages sit in a bar at the bottom.
+
+### Running it
+
+- It is one small server with SQLite, with no separate database to run.
+- It installs with Docker or directly with Python.
+- Backup and restore are single commands, and expired data is cleaned up automatically.
+- A push to the main branch can deploy to the server, with a backup first and a rollback on failure.
+- It is open source under the MIT licence, with an automated test suite.
+
+## Improvement plan
+
+Each step is built with its API endpoints, MCP tools, token permissions, tests and a
+phone-width check, like the steps before it.
+
+### Step 1: guest accounts, copy, phone layout (done, 11 December 2026)
+
+- Sign-in by emailed link and the "Shared with me" page.
+- Guest role, and admins switching a person to publisher.
+- File copy in the browser, API and MCP.
+- API and MCP: restore a link, list what is shared with you, and twelve more MCP tools.
+- Lists as cards and a bottom navigation bar on phones.
+
+### Step 2: more file types and easier downloads
+
+- Excel, PowerPoint, CSV and text files accepted as download-only.
+- "Download all" as one ZIP on a folder link.
+- Folder links that include subfolders.
+- Preview for CSV, plain text and Markdown.
+
+### Step 3: managing guests
+
+- A page per guest that shows everything they can reach, with "remove all access".
+- A guest's own recent activity on their page.
+- An owner setting that switches guest sign-in on or off for the installation.
+- API endpoints and MCP tools for users: list, add a guest, change a role, suspend.
+
+### Step 4: stronger sign-in and safety
+
+- Passkeys for staff.
+- An email alert when an account signs in from a new device.
+- A page listing your active sessions, with "sign out the others".
+- A limit on how many times a link can be opened, and a default end date for new links.
+- Encrypted backups to a second location, with a tested restore.
+- A review by an independent security tester, with the findings published.
+
+### Step 5: working together
+
+- A file request: a link through which a customer can send files to you.
+- A reminder email before a link ends.
+- A per-person view of who has opened a link and who has not.
+- A daily or weekly summary email in place of one email per event.
+- Webhooks that tell another system when a link is opened or a file is downloaded.
+
+### Step 6: polish and the open source project
+
+- A simpler share form, with the rarely used settings on a second tab.
+- A full keyboard and screen-reader check against WCAG 2.2 AA.
+- Installing the site as an app on a phone's home screen.
+- Sign-in through an organisation's own identity provider (OIDC).
+- A public demo, a short video, and "good first issue" tasks for contributors.
