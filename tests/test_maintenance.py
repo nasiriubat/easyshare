@@ -35,10 +35,10 @@ def test_cleanup_purges_old_trash_and_expired_rows(app, cfg, browser, owner):
         assert len(list((cfg.data_dir / "blobs").rglob("original"))) == 2
 
     start = clock.now()
-    clock.set_clock(lambda: start + timedelta(days=91))
+    clock.set_clock(lambda: start + timedelta(days=366))
     with app.app_context():
         counts = maintenance.cleanup(cfg)
-        assert counts["expired sessions"] >= 1 and counts["activity older than 90 days"] >= 3
+        assert counts["expired sessions"] >= 1 and counts["old activity"] >= 3, "activity is kept 365 days by default"
         assert counts["trashed files removed"] == 1, "the second trashed file is past 30 days now"
         assert db.scalar(select(Session)) is None
         assert {e.event_type for e in db.scalars(select(ActivityEvent))} == {"artifact.purged"}, "only the purge it just did"

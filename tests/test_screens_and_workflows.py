@@ -64,7 +64,7 @@ def test_form_has_three_choices_and_the_date_next_to_the_end(app, browser, publi
     advanced = form.split('<details class="advanced')[1].split("</details>")[0]
     assert 'name="expires_on"' not in advanced, "the date is right under the end choice"
     assert 'name="pin_strategy"' in advanced, "personal PINs are an advanced choice"
-    assert "form-narrow" in form
+    assert "form-wide" in form and form.count('class="fgroup"') == 4, "grouped sections with their explanation beside them"
 
 
 def test_also_require_a_pin_makes_the_combined_mode(app, browser, published, outbox):
@@ -131,7 +131,9 @@ def test_menu_groups_and_new_folder_dialog(app, browser, owner, make_user):
     page = browser.get("/admin/files/").get_data(as_text=True)
     menu = page.split('id="sidebar"')[1].split("</nav>")[0]
     assert "Developers" in menu and menu.index("Developers") > menu.index("Trash") > menu.index("Folders")
-    assert "/admin/languages" not in menu and "/admin/errors" not in menu, "both live under Settings now"
+    assert "/admin/languages" not in menu, "languages live under Settings"
+    admin_part = menu.split("Administration")[1].split("Developers")[0]
+    assert 'href="/admin/errors"' in admin_part, "Errors is its own item under Administration again"
     assert 'data-bs-target="#new-folder-dialog"' in menu and 'name="name"' not in menu
     assert 'id="new-folder-dialog"' in page
 

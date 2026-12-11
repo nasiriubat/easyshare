@@ -2,7 +2,7 @@
 {% block title %}{{ t('nav.users') }}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>{{ t('nav.users') }}</h1>
+  <div><h1>{{ t('nav.users') }}</h1><p class="page-sub">{{ t('page.users_sub') }}</p></div>
   <a class="btn btn-primary" href="{{ url_for('admin.user_new') }}">{{ icon('user-plus') }}{{ t('users.add') }}</a>
 </div>
 
@@ -65,10 +65,10 @@
     </table>
   </div>
   {% else %}
-    {{ ui.empty_state(t('users.none'), t('users.add'), url_for('admin.user_new'), 'user-plus') }}
+    {{ ui.empty_state(t('users.none'), t('users.add'), url_for('admin.user_new'), 'user-plus', 'people') }}
   {% endif %}
   {% if users and users|length == 1 and users[0].id == current_user.id and not query and not role and not status %}
-    {{ ui.empty_state(t('users.only_you'), t('users.add'), url_for('admin.user_new'), 'user-plus') }}
+    {{ ui.empty_state(t('users.only_you'), t('users.add'), url_for('admin.user_new'), 'user-plus', 'people') }}
   {% endif %}
 </section>
 {{ ui.pager('admin.user_list', page_no, pages, {'q': query or none, 'role': role or none, 'status': status or none}) }}

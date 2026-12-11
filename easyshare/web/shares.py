@@ -520,7 +520,7 @@ def folder_page(folder_id: str):
     return render_template("admin/folder.html", folder=folder, files=folders.files_in(folder), links=links,
                            shared=any(state in ("active", "scheduled") for _s, state in links),
                            subfolders=folders.children(folder), trail=folders.path_of(folder),
-                           favorite_ids=artifacts.favorite_ids(g.user),
+                           favorite_ids=artifacts.favorite_ids(g.user), folder_tree=folders.tree_for(g.user),
                            can_nest=folders.depth(folder) < folders.MAX_DEPTH and folder.owner_id == g.user.id)
 
 

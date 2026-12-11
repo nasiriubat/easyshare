@@ -1,12 +1,12 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('nav.settings') }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>{{ t('nav.settings') }}</h1></div>
+<div class="page-head"><div><h1>{{ t('nav.settings') }}</h1><p class="page-sub">{{ t('page.settings_sub') }}</p></div></div>
 {% macro tab_button(name, label, glyph) %}<li role="presentation"><button{% if tab == name %} class="active"{% endif %} id="tab-{{ name }}" data-bs-toggle="tab" data-bs-target="#pane-{{ name }}" type="button" role="tab" aria-controls="pane-{{ name }}" aria-selected="{{ 'true' if tab == name else 'false' }}">{{ icon(glyph) }}{{ label }}</button></li>{% endmacro %}
 {% macro pane(name) %}<div class="tab-pane{% if tab == name %} show active{% endif %}" id="pane-{{ name }}" role="tabpanel" aria-labelledby="tab-{{ name }}" tabindex="0">{{ caller() }}</div>{% endmacro %}
 
 {% set system_links %}
-<section class="panel form-narrow" aria-labelledby="more-heading">
+<section class="panel" aria-labelledby="more-heading">
   <h2 id="more-heading" class="panel-title">{{ t('settings.more') }}</h2>
   <div class="action-list">
     <div><div><div class="fw-medium">{{ t('nav.languages') }}</div><div class="text-secondary small">{{ t('settings.languages_help') }}</div></div>
@@ -18,7 +18,7 @@
 {% endset %}
 
 {% if limited %}
-<p class="text-secondary form-narrow">{{ t('settings.admin_note') }}</p>
+<p class="text-secondary">{{ t('settings.admin_note') }}</p>
 {{ system_links }}
 {% else %}
 <ul class="nav page-tabs" role="tablist" data-tabs>
@@ -28,88 +28,112 @@
   {{ tab_button('integrations', t('settings.tab_integrations'), 'globe') }}
   {{ tab_button('system', t('settings.tab_system'), 'settings') }}
 </ul>
-<div class="tab-content">
+<div class="tab-content settings-panes">
 {% call pane('branding') %}
-<section class="panel form-narrow" aria-labelledby="branding-heading">
-  <h2 id="branding-heading" class="panel-title">{{ t('settings.tab_branding') }}</h2>
+<section class="panel" aria-labelledby="branding-heading">
+  <h2 id="branding-heading" class="visually-hidden">{{ t('settings.tab_branding') }}</h2>
   <form method="post" action="{{ url_for('settings.save_branding') }}" enctype="multipart/form-data" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="mb-3"><label class="form-label" for="site_name">{{ t('settings.site_name') }}</label>
-      <input class="form-control" id="site_name" name="site_name" value="{{ values.site_name }}" maxlength="60" required></div>
-    <div class="mb-3"><label class="form-label" for="accent_text">{{ t('settings.accent') }}</label>
-      <div class="colour-pair" data-colour-pair>
-        <input class="form-control form-control-color" type="color" value="{{ values.accent or '#0f766e' }}" aria-label="{{ t('settings.accent_pick') }}" hidden>
-        <input class="form-control font-monospace" type="text" id="accent_text" name="accent_text" value="{{ values.accent }}" placeholder="#0f766e" maxlength="7" aria-describedby="accent-help">
-        <button type="button" class="btn btn-outline-secondary" data-colour-reset hidden>{{ t('settings.accent_reset') }}</button>
+    <div class="fgroup">
+      <div class="fgroup-head"><h3>{{ t('settings.group_identity') }}</h3><p>{{ t('settings.group_identity_help') }}</p></div>
+      <div class="fgroup-body">
+        <div><label class="form-label" for="site_name">{{ t('settings.site_name') }}</label>
+          <input class="form-control" id="site_name" name="site_name" value="{{ values.site_name }}" maxlength="60" required></div>
+        <div><label class="form-label" for="logo">{{ t('settings.logo') }}</label>
+          {% if has_logo %}<p class="mb-2"><img class="logo-preview" src="{{ url_for('branding.logo') }}" alt="{{ t('settings.logo_current') }}"></p>{% endif %}
+          <input class="form-control" id="logo" name="logo" type="file" accept=".png,.jpg,.jpeg,.webp" aria-describedby="logo-help">
+          <div class="form-text" id="logo-help">{{ t('settings.logo_help') }} {{ t('settings.logo_keep') }}</div>
+          {% if has_logo %}<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="remove_logo" name="remove_logo" value="1">
+            <label class="form-check-label" for="remove_logo">{{ t('settings.logo_remove') }}</label></div>{% endif %}</div>
       </div>
-      <div class="form-text" id="accent-help">{{ t('settings.accent_help') }}</div></div>
-    <div class="mb-3"><label class="form-label" for="footer">{{ t('settings.footer') }}</label>
-      <input class="form-control" id="footer" name="footer" value="{{ values.footer }}" maxlength="200" aria-describedby="footer-help">
-      <div class="form-text" id="footer-help">{{ t('settings.footer_help') }}</div></div>
-    <div class="mb-3"><label class="form-label" for="logo">{{ t('settings.logo') }}</label>
-      {% if has_logo %}<p class="mb-2"><img class="logo-preview" src="{{ url_for('branding.logo') }}" alt="{{ t('settings.logo_current') }}"></p>{% endif %}
-      <input class="form-control" id="logo" name="logo" type="file" accept=".png,.jpg,.jpeg,.webp" aria-describedby="logo-help">
-      <div class="form-text" id="logo-help">{{ t('settings.logo_help') }} {{ t('settings.logo_keep') }}</div>
-      {% if has_logo %}<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="remove_logo" name="remove_logo" value="1">
-        <label class="form-check-label" for="remove_logo">{{ t('settings.logo_remove') }}</label></div>{% endif %}
     </div>
-    <h3 class="form-section">{{ t('settings.region') }}</h3>
-    <div class="mb-3"><label class="form-label" for="timezone">{{ t('settings.timezone') }}</label>
-      <input class="form-control" id="timezone" name="timezone" value="{{ values.timezone }}" list="zone-list" maxlength="64" required autocomplete="off" spellcheck="false" aria-describedby="timezone-help">
-      <datalist id="zone-list">{% for zone in zones %}<option value="{{ zone }}"></option>{% endfor %}</datalist>
-      <div class="form-text" id="timezone-help">{{ t('settings.timezone_help') }}</div></div>
-    <button class="btn btn-primary">{{ t('action.save') }}</button>
+    <div class="fgroup">
+      <div class="fgroup-head"><h3>{{ t('settings.accent') }}</h3><p>{{ t('settings.accent_help') }}</p></div>
+      <div class="fgroup-body">
+        <div><label class="visually-hidden" for="accent_text">{{ t('settings.accent') }}</label>
+          <div class="colour-pair" data-colour-pair>
+            <input class="form-control form-control-color" type="color" value="{{ values.accent or '#0f766e' }}" aria-label="{{ t('settings.accent_pick') }}" hidden>
+            <input class="form-control font-monospace" type="text" id="accent_text" name="accent_text" value="{{ values.accent }}" placeholder="#0f766e" maxlength="7" aria-describedby="accent-help">
+            <button type="button" class="btn btn-outline-secondary" data-colour-reset hidden>{{ t('settings.accent_reset') }}</button>
+          </div>
+          <div class="form-text" id="accent-help">{{ t('settings.accent_derived') }}</div></div>
+      </div>
+    </div>
+    <div class="fgroup">
+      <div class="fgroup-head"><h3>{{ t('settings.footer') }}</h3><p>{{ t('settings.footer_help') }}</p></div>
+      <div class="fgroup-body">
+        <div><label class="visually-hidden" for="footer">{{ t('settings.footer') }}</label>
+          <input class="form-control" id="footer" name="footer" value="{{ values.footer }}" maxlength="200"></div>
+      </div>
+    </div>
+    <div class="fgroup">
+      <div class="fgroup-head"><h3>{{ t('settings.region') }}</h3><p>{{ t('settings.timezone_help') }}</p></div>
+      <div class="fgroup-body">
+        <div><label class="form-label" for="timezone">{{ t('settings.timezone') }}</label>
+          <input class="form-control" id="timezone" name="timezone" value="{{ values.timezone }}" list="zone-list" maxlength="64" required autocomplete="off" spellcheck="false">
+          <datalist id="zone-list">{% for zone in zones %}<option value="{{ zone }}"></option>{% endfor %}</datalist></div>
+      </div>
+    </div>
+    <div class="form-foot"><button class="btn btn-primary">{{ t('action.save') }}</button></div>
   </form>
 </section>
 {% endcall %}
 {% call pane('sharing') %}
-<section class="panel form-narrow" aria-labelledby="sharing-heading">
-  <h2 id="sharing-heading" class="panel-title">{{ t('settings.sharing') }}</h2>
+<section class="panel" aria-labelledby="sharing-heading">
+  <h2 id="sharing-heading" class="visually-hidden">{{ t('settings.sharing') }}</h2>
   <form method="post" action="{{ url_for('settings.save_sharing') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="form-check mb-2">
-      <input class="form-check-input" type="checkbox" id="allow_public" name="allow_public" value="1"{% if values.allow_public and env_public %} checked{% endif %}{% if not env_public %} disabled{% endif %} aria-describedby="public-help">
-      <label class="form-check-label" for="allow_public">{{ t('settings.allow_public') }}</label>
-      <div class="form-text" id="public-help">{{ t('settings.allow_public_env') if not env_public else t('settings.allow_public_help') }}</div>
+    <div class="fgroup">
+      <div class="fgroup-head"><h3>{{ t('settings.group_links') }}</h3><p>{{ t('settings.group_links_help') }}</p></div>
+      <div class="fgroup-body">
+        <div><label class="form-label" for="default_expiry">{{ t('settings.default_expiry') }}</label>
+          <select class="form-select w-auto" id="default_expiry" name="default_expiry" aria-describedby="default-expiry-help">
+            {% for value in ('1', '7', '30', '90', 'never') %}<option value="{{ value }}"{% if values.default_expiry == value %} selected{% endif %}>{{ t('expiry.' ~ value) }}</option>{% endfor %}
+          </select>
+          <div class="form-text" id="default-expiry-help">{{ t('settings.default_expiry_help') }}</div></div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="allow_public" name="allow_public" value="1"{% if values.allow_public and env_public %} checked{% endif %}{% if not env_public %} disabled{% endif %} aria-describedby="public-help">
+          <label class="form-check-label fw-medium" for="allow_public">{{ t('settings.allow_public') }}</label>
+          <div class="form-text mt-1" id="public-help">{{ t('settings.allow_public_env') if not env_public else t('settings.allow_public_help') }}</div></div>
+      </div>
     </div>
-    <div class="form-check mb-3">
-      <input class="form-check-input" type="checkbox" id="require_totp" name="require_totp" value="1"{% if values.require_totp %} checked{% endif %} aria-describedby="totp-help">
-      <label class="form-check-label" for="require_totp">{{ t('settings.require_totp') }}</label>
-      <div class="form-text" id="totp-help">{{ t('settings.require_totp_help') }}</div>
+    <div class="fgroup">
+      <div class="fgroup-head"><h3>{{ t('settings.group_signin') }}</h3><p>{{ t('settings.group_signin_help') }}</p></div>
+      <div class="fgroup-body">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="require_totp" name="require_totp" value="1"{% if values.require_totp %} checked{% endif %} aria-describedby="totp-help">
+          <label class="form-check-label fw-medium" for="require_totp">{{ t('settings.require_totp') }}</label>
+          <div class="form-text mt-1" id="totp-help">{{ t('settings.require_totp_help') }}</div></div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="link_signin" name="link_signin" value="1"{% if values.link_signin %} checked{% endif %} aria-describedby="link-signin-help">
+          <label class="form-check-label fw-medium" for="link_signin">{{ t('settings.link_signin') }}</label>
+          <div class="form-text mt-1" id="link-signin-help">{{ t('settings.link_signin_help') }}</div></div>
+      </div>
     </div>
-    <div class="mb-3">
-      <label class="form-label" for="default_expiry">{{ t('settings.default_expiry') }}</label>
-      <select class="form-select w-auto" id="default_expiry" name="default_expiry" aria-describedby="default-expiry-help">
-        {% for value in ('1', '7', '30', '90', 'never') %}<option value="{{ value }}"{% if values.default_expiry == value %} selected{% endif %}>{{ t('expiry.' ~ value) }}</option>{% endfor %}
-      </select>
-      <div class="form-text" id="default-expiry-help">{{ t('settings.default_expiry_help') }}</div>
-    </div>
-    <div class="form-check mb-3">
-      <input class="form-check-input" type="checkbox" id="link_signin" name="link_signin" value="1"{% if values.link_signin %} checked{% endif %} aria-describedby="link-signin-help">
-      <label class="form-check-label" for="link_signin">{{ t('settings.link_signin') }}</label>
-      <div class="form-text" id="link-signin-help">{{ t('settings.link_signin_help') }}</div>
-    </div>
-    <button class="btn btn-primary">{{ t('action.save') }}</button>
+    <div class="form-foot"><button class="btn btn-primary">{{ t('action.save') }}</button></div>
   </form>
 </section>
 {% endcall %}
 {% call pane('email') %}
-<section class="panel form-narrow" aria-labelledby="email-heading">
-  <h2 id="email-heading" class="panel-title">{{ t('settings.email') }}
-    {% if mail.mail_enabled %}<span class="state-quiet fw-normal ms-2">{{ t('users.on') }}</span>{% else %}<span class="badge badge-status badge-status-pending ms-2">{{ t('users.off') }}</span>{% endif %}</h2>
+<section class="panel" aria-labelledby="email-heading">
+  <div class="fgroup">
+    <div class="fgroup-head"><h2 id="email-heading">{{ t('settings.email') }}
+      {% if mail.mail_enabled %}<span class="badge badge-status badge-status-active ms-1">{{ t('users.on') }}</span>{% else %}<span class="badge badge-status badge-status-pending ms-1">{{ t('users.off') }}</span>{% endif %}</h2>
+      <p>{{ t('settings.email_group_help') }}</p></div>
+    <div class="fgroup-body">
   {% if mail_env %}
-    <dl class="meta mb-3">
+    <dl class="meta">
       <dt>{{ t('settings.mail_server') }}</dt><dd>{{ mail.mail_host }}:{{ mail.mail_port }} ({{ mail.mail_encryption }})</dd>
       <dt>{{ t('settings.mail_from') }}</dt><dd>{{ mail.mail_from_address }}</dd>
       <dt>{{ t('settings.mail_password') }}</dt><dd>{{ t('settings.mail_hidden') if mail.mail_password else '—' }}</dd>
     </dl>
     <p class="form-text">{{ t('settings.email_note') }}</p>
   {% else %}
-    <form method="post" action="{{ url_for('settings.save_email') }}" novalidate autocomplete="off">
+    <form method="post" action="{{ url_for('settings.save_email') }}" novalidate autocomplete="off" id="email-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="form-check mb-3">
         <input class="form-check-input" type="checkbox" id="mail_enabled" name="mail_enabled" value="1"{% if values.mail_enabled %} checked{% endif %}>
-        <label class="form-check-label" for="mail_enabled">{{ t('settings.mail_enable') }}</label>
+        <label class="form-check-label fw-medium" for="mail_enabled">{{ t('settings.mail_enable') }}</label>
       </div>
       <div class="form-grid">
         <div><label class="form-label" for="mail_host">{{ t('settings.mail_server') }}</label>
@@ -135,50 +159,73 @@
       <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="mail_password_clear" name="mail_password_clear" value="1">
         <label class="form-check-label" for="mail_password_clear">{{ t('settings.mail_password_clear') }}</label></div>
       {% endif %}
-      <button class="btn btn-primary">{{ t('action.save') }}</button>
     </form>
   {% endif %}
-  {% if mail.mail_enabled %}
-  <form class="mt-3" method="post" action="{{ url_for('settings.test_email') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="btn btn-outline-secondary">{{ icon('mail') }}{{ t('settings.test_email') }}</button>
-  </form>
-  {% endif %}
+    </div>
+  </div>
+  <div class="form-foot">
+    {% if not mail_env %}<button class="btn btn-primary" form="email-form">{{ t('action.save') }}</button>{% endif %}
+    {% if mail.mail_enabled %}
+    <form method="post" action="{{ url_for('settings.test_email') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-secondary">{{ icon('mail') }}{{ t('settings.test_email') }}</button>
+    </form>
+    {% endif %}
+  </div>
 </section>
 {% endcall %}
 {% call pane('integrations') %}
-<section class="panel form-narrow" id="webhook" aria-labelledby="webhook-heading">
-  <h2 id="webhook-heading" class="panel-title">{{ t('settings.webhook') }}</h2>
-  <p class="text-secondary">{{ t('settings.webhook_help') }}</p>
-  {% if new_webhook_secret %}
-  <div class="alert alert-warning" role="status">
-    <div class="fw-medium mb-1">{{ t('settings.webhook_secret_once') }}</div>
-    <div class="input-group">
-      <input class="form-control font-monospace" id="webhook-secret" value="{{ new_webhook_secret }}" readonly>
-      <button class="btn btn-outline-secondary" type="button" data-copy="#webhook-secret" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
-    </div>
-  </div>
-  {% endif %}
+<section class="panel" id="webhook" aria-labelledby="webhook-heading">
   <form method="post" action="{{ url_for('settings.save_webhook') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="mb-3">
-      <label class="form-label" for="webhook_url">{{ t('settings.webhook_url') }}</label>
-      <input class="form-control" type="url" id="webhook_url" name="webhook_url" value="{{ values.webhook_url }}" placeholder="https://" maxlength="500">
+    <div class="fgroup">
+      <div class="fgroup-head"><h2 id="webhook-heading">{{ t('settings.webhook') }}</h2><p>{{ t('settings.webhook_help') }}</p></div>
+      <div class="fgroup-body">
+        {% if new_webhook_secret %}
+        <div class="alert alert-warning" role="status">
+          <div class="fw-medium mb-2">{{ t('settings.webhook_secret_once') }}</div>
+          <div class="input-group">
+            <input class="form-control font-monospace" id="webhook-secret" value="{{ new_webhook_secret }}" readonly aria-label="{{ t('settings.webhook_secret_once') }}">
+            <button class="btn btn-outline-secondary" type="button" data-copy="#webhook-secret" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
+          </div>
+        </div>
+        {% endif %}
+        <div><label class="form-label" for="webhook_url">{{ t('settings.webhook_url') }}</label>
+          <input class="form-control" type="url" id="webhook_url" name="webhook_url" value="{{ values.webhook_url }}" placeholder="https://" maxlength="500"></div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="webhook_enabled" name="webhook_enabled" value="1"{% if values.webhook_enabled %} checked{% endif %}>
+          <label class="form-check-label" for="webhook_enabled">{{ t('settings.webhook_enabled') }}</label></div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="new_secret" name="new_secret" value="1">
+          <label class="form-check-label" for="new_secret">{{ t('settings.webhook_new_secret') }}</label></div>
+      </div>
     </div>
-    <div class="form-check mb-2">
-      <input class="form-check-input" type="checkbox" id="webhook_enabled" name="webhook_enabled" value="1"{% if values.webhook_enabled %} checked{% endif %}>
-      <label class="form-check-label" for="webhook_enabled">{{ t('settings.webhook_enabled') }}</label>
-    </div>
-    <div class="form-check mb-3">
-      <input class="form-check-input" type="checkbox" id="new_secret" name="new_secret" value="1">
-      <label class="form-check-label" for="new_secret">{{ t('settings.webhook_new_secret') }}</label>
-    </div>
-    <button class="btn btn-primary">{{ t('action.save') }}</button>
+    <div class="form-foot"><button class="btn btn-primary">{{ t('action.save') }}</button></div>
   </form>
 </section>
 {% endcall %}
 {% call pane('system') %}
-<section class="panel form-narrow" aria-labelledby="system-heading">
+<section class="panel" id="retention" aria-labelledby="retention-heading">
+  <form method="post" action="{{ url_for('settings.save_retention') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fgroup">
+      <div class="fgroup-head"><h2 id="retention-heading">{{ t('retention.title') }}</h2><p>{{ t('retention.help') }}</p></div>
+      <div class="fgroup-body">
+        <div><label class="form-label" for="activity_retention">{{ t('retention.activity') }}</label>
+          <select class="form-select w-auto" id="activity_retention" name="activity_retention" aria-describedby="activity-retention-help">
+            {% for value in ('30', '90', '180', '365', '730', 'forever') %}<option value="{{ value }}"{% if values.activity_retention == value %} selected{% endif %}>{{ t('retention.forever') if value == 'forever' else t('retention.days', days=value) }}</option>{% endfor %}
+          </select>
+          <div class="form-text" id="activity-retention-help">{{ t('retention.activity_help') }}</div></div>
+        <div><label class="form-label" for="error_retention">{{ t('retention.errors') }}</label>
+          <select class="form-select w-auto" id="error_retention" name="error_retention">
+            {% for value in ('7', '30', '90', '365', 'forever') %}<option value="{{ value }}"{% if values.error_retention == value %} selected{% endif %}>{{ t('retention.forever') if value == 'forever' else t('retention.days', days=value) }}</option>{% endfor %}
+          </select></div>
+      </div>
+    </div>
+    <div class="form-foot"><button class="btn btn-primary">{{ t('action.save') }}</button></div>
+  </form>
+</section>
+<section class="panel" aria-labelledby="system-heading">
   <h2 id="system-heading" class="panel-title">{{ t('settings.system') }} <span class="text-secondary fw-normal ms-2">{{ site_name }} {{ version }}</span></h2>
   <ul class="check-list">
     {% for level, text in checks %}<li class="check-{{ level|lower }}">{% if level == 'PASS' %}<span class="state-quiet check-level">{{ t('settings.check.pass') }}</span>{% else %}<span class="badge badge-status badge-status-{{ 'pending' if level == 'WARN' else 'suspended' }}">{{ t('settings.check.' ~ level|lower) }}</span>{% endif %}<span>{{ text }}</span></li>{% endfor %}

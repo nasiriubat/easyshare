@@ -238,7 +238,7 @@ def worker(once: bool) -> None:
 
 @main.command()
 def cleanup() -> None:
-    """Remove expired data: old trash, dead sessions, used codes, activity past 90 days."""
+    """Remove expired data: old trash, dead sessions, used codes, activity and errors past their retention."""
     from .services import maintenance
 
     app = _app()

@@ -114,7 +114,7 @@
         {% endfor %}
       </ul>
       {% else %}
-        {{ ui.empty_state(t('overview.no_activity'), t('nav.shares'), url_for('shares.index'), 'link') }}
+        {{ ui.empty_state(t('overview.no_activity'), t('nav.shares'), url_for('shares.index'), 'link', 'activity') }}
       {% endif %}
     </section>
   </div>

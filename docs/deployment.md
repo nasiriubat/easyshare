@@ -71,7 +71,7 @@ Create the token on the API page with only the scopes the agent needs. Leave out
 
 ## Housekeeping
 
-Expired data (trash older than 30 days, dead sessions, activity older than 90 days) is
+Expired data (trash older than 30 days, dead sessions, activity and error log entries older than the retention set in Settings, by default 365 and 90 days) is
 removed on every start. For a server that stays up for months, run it daily from cron:
 
 ```sh

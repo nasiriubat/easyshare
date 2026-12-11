@@ -8,11 +8,13 @@
   <div class="topbar-actions">
     {{ ui.prefs_menu(request.path, theme_inside=true) }}
     <div class="dropdown">
-      <button class="btn btn-ghost" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-        {{ icon('user') }}<span class="text-truncate user-name">{{ current_user.name }}</span>{{ icon('chevron-down', 'icon-sm') }}
+      {% set name_parts = current_user.name.split() or ['?'] %}
+      <button class="btn btn-ghost account-button" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+        <span class="avatar" aria-hidden="true">{{ (name_parts[0][0] ~ (name_parts[-1][0] if name_parts|length > 1 else ''))|upper }}</span><span class="text-truncate user-name">{{ current_user.name }}</span>{{ icon('chevron-down', 'icon-sm') }}
       </button>
-      <div class="dropdown-menu dropdown-menu-end">
-        <div class="dropdown-header">{{ current_user.email_display }}<br>{{ t('role.' ~ current_user.role) }}</div>
+      <div class="dropdown-menu dropdown-menu-end account-menu">
+        <div class="dropdown-header"><strong>{{ current_user.name }}</strong><span>{{ current_user.email_display }}</span><span>{{ t('role.' ~ current_user.role) }}</span></div>
+        <div class="dropdown-divider"></div>
         {% if current_user.role != 'guest' %}<a class="dropdown-item d-flex gap-2 align-items-center" href="{{ url_for('admin.profile') }}">{{ icon('user') }}{{ t('nav.profile') }}</a>{% endif %}
         {{ ui.theme_switch(request.path, item=true) }}
         <div class="dropdown-divider"></div>
@@ -27,7 +29,7 @@
 
 <div class="shell-body">
   {% if current_user.role != 'guest' %}
-  {% macro nav_link(endpoint_on, href, name, label, extra='') %}<a class="nav-item{% if endpoint_on %} active{% endif %}" href="{{ href }}"{% if endpoint_on %} aria-current="page"{% endif %}>{{ icon(name) }}<span class="nav-label">{{ label }}</span>{{ extra }}</a>{% endmacro %}
+  {% macro nav_link(endpoint_on, href, name, label, extra='') %}<a class="nav-item{% if endpoint_on %} active{% endif %}" href="{{ href }}"{% if endpoint_on %} aria-current="page"{% endif %}>{{ icon(name) }}<span class="nav-label">{{ label }}</span>{{ extra|safe }}</a>{% endmacro %}
   <nav class="sidebar offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1" aria-label="{{ t('nav.main') }}">
     <div class="offcanvas-header d-lg-none">
       <span class="brand">{{ site_name }}</span>
@@ -38,24 +40,28 @@
       {{ nav_link(nav.startswith('files.'), url_for('files.index'), 'files', t('nav.files')) }}
       {{ nav_link(nav in ('shares.index', 'shares.detail'), url_for('shares.index'), 'link', t('nav.shares')) }}
       {{ nav_link(nav.startswith('manage.activity'), url_for('manage.activity'), 'activity', t('nav.activity')) }}
-      {% if nav_shared() %}{{ nav_link(nav == 'shared.index', url_for('shared.index'), 'users', t('nav.shared')) }}{% endif %}
+      {% set shared_total = nav_shared() %}
+      {% if shared_total %}{{ nav_link(nav == 'shared.index', url_for('shared.index'), 'users', t('nav.shared'), '<span class="nav-num">' ~ shared_total ~ '</span>') }}{% endif %}
 
       <div class="nav-section nav-section-row"><span>{{ t('nav.folders') }}</span>
         <button type="button" class="btn btn-ghost btn-nav-add" data-bs-toggle="modal" data-bs-target="#new-folder-dialog" aria-label="{{ t('folders.new') }}">{{ icon('plus', 'icon-sm') }}<span>{{ t('folders.new_short') }}</span></button></div>
       {% for folder, level in nav_folders() %}
-        <a class="nav-item nav-level-{{ level }}{% if request.view_args and request.view_args.get('folder_id') == folder.id %} active{% endif %}" href="{{ url_for('shares.folder_page', folder_id=folder.id) }}">{{ icon('folder') }}<span class="text-truncate">{{ folder.name }}</span></a>
+        {% set here = request.view_args and request.view_args.get('folder_id') == folder.id %}
+        <a class="nav-item nav-level-{{ level }}{% if here %} active{% endif %}" href="{{ url_for('shares.folder_page', folder_id=folder.id) }}"{% if here %} aria-current="page"{% endif %}>{{ icon('folder') }}<span class="text-truncate">{{ folder.name }}</span></a>
       {% else %}
         <button type="button" class="nav-item nav-item-button text-secondary" data-bs-toggle="modal" data-bs-target="#new-folder-dialog">{{ icon('plus') }}<span class="nav-label">{{ t('folders.new') }}</span></button>
       {% endfor %}
       <div class="nav-gap"></div>
-      {{ nav_link(nav == 'manage.trash', url_for('manage.trash'), 'trash-2', t('nav.trash')) }}
+      {% set trash_total = nav_trash() %}
+      {{ nav_link(nav == 'manage.trash', url_for('manage.trash'), 'trash-2', t('nav.trash'), ('<span class="nav-num">' ~ trash_total ~ '</span>') if trash_total else '') }}
 
       {% if current_user.role in ('owner', 'admin') %}
         <div class="nav-section">{{ t('nav.administration') }}</div>
         {{ nav_link(nav.startswith('admin.user'), url_for('admin.user_list'), 'users', t('nav.users')) }}
+        {{ nav_link(nav.startswith('settings.'), url_for('settings.page'), 'settings', t('nav.settings')) }}
         {% set error_total = nav_errors() %}
-        {% set on = nav.startswith('settings.') or nav == 'manage.error_log' %}
-        <a class="nav-item{% if on %} active{% endif %}" href="{{ url_for('settings.page') }}"{% if on %} aria-current="page"{% endif %}>{{ icon('settings') }}<span class="nav-label">{{ t('nav.settings') }}</span>{% if error_total %}<span class="nav-count"><span class="visually-hidden">{{ t('nav.errors_count') }}: </span>{{ error_total if error_total < 100 else '99+' }}</span>{% endif %}</a>
+        {% set on = nav == 'manage.error_log' %}
+        <a class="nav-item{% if on %} active{% endif %}" href="{{ url_for('manage.error_log') }}"{% if on %} aria-current="page"{% endif %}>{{ icon('bug') }}<span class="nav-label">{{ t('nav.errors') }}</span>{% if error_total %}<span class="nav-count"><span class="visually-hidden">{{ t('nav.errors_count') }}: </span>{{ error_total if error_total < 100 else '99+' }}</span>{% endif %}</a>
       {% endif %}
 
       <div class="nav-section">{{ t('nav.developers') }}</div>
@@ -66,9 +72,11 @@
   {% endif %}
 
   <main id="main" class="content{% if current_user.role != 'guest' %} has-bottom-nav{% else %} content-single{% endif %}" tabindex="-1">
+    <div class="content-inner">
     {{ ui.flashes() }}
     {% block content %}{% endblock %}
     {% if site_footer %}<p class="site-footer">{{ site_footer }}</p>{% endif %}
+    </div>
   </main>
 </div>
 {% if current_user.role != 'guest' %}

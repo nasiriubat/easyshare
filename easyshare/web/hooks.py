@@ -16,7 +16,7 @@ from markupsafe import Markup
 from ..config import Config
 from ..db import db
 from ..models import Folder
-from ..services import auth, errors, folders, settings, shares, stats
+from ..services import artifacts, auth, errors, folders, settings, shares, stats
 
 CSRF_COOKIE = "es_csrf"
 LANG_COOKIE = "es_lang"
@@ -314,6 +314,7 @@ def register(app: Flask) -> None:
             "nav_folders": (lambda: folders.tree_for(g.user)) if g.get("user") else (lambda: []),
             "nav_shared": (lambda: len(shares.shared_with(g.user, cfg()))) if g.get("user") else (lambda: 0),
             "nav_errors": errors.count if g.get("user") and g.user.role in ("owner", "admin") else (lambda: 0),
+            "nav_trash": (lambda: len(artifacts.list_trash(g.user))) if g.get("user") else (lambda: 0),
         }
 
     @app.template_filter("filesize")

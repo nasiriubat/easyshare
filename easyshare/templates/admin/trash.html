@@ -1,8 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('nav.trash') }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>{{ t('nav.trash') }}</h1></div>
-<div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('info') }}<div>{{ t('trash.note') }}</div></div>
+<div class="page-head"><div><h1>{{ t('nav.trash') }}</h1><p class="page-sub">{{ t('trash.note') }}</p></div></div>
 <section class="panel p-0">
   {% if files %}
   <div class="table-responsive"><table class="table table-stack align-middle mb-0">
@@ -18,7 +17,7 @@
       </div></td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}{{ ui.empty_state(t('trash.empty'), t('nav.files'), url_for('files.index'), 'files') }}{% endif %}
+  {% else %}{{ ui.empty_state(t('trash.empty'), t('nav.files'), url_for('files.index'), 'files', 'trash') }}{% endif %}
 </section>
 {{ ui.pager('manage.trash', page_no, pages) }}
 {% endblock %}

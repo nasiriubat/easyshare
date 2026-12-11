@@ -33,7 +33,12 @@
     // Quiet text for the normal steps; a badge only when something failed.
     badge.className = state === "failed" ? "badge badge-status badge-status-suspended" : "text-secondary small";
     if (note !== undefined) item.row.querySelector("[data-row-note]").textContent = note;
-    item.row.querySelector("[data-row-progress]").hidden = state !== "uploading";
+    item.row.classList.toggle("ok", state === "done");
+    item.row.classList.toggle("failed", state === "failed");
+    // A bar that fills while bytes go out, then moves on its own while the server checks the file.
+    var bar = item.row.querySelector("[data-row-progress]");
+    bar.hidden = state !== "uploading" && state !== "processing";
+    if (state === "processing") bar.removeAttribute("value");
   }
 
   function refresh() {
@@ -94,7 +99,11 @@
     request.open("POST", form.getAttribute("action") || window.location.href);
     request.setRequestHeader("X-Requested-With", "fetch");
     request.upload.addEventListener("progress", function (event) {
-      if (event.lengthComputable) progress.value = Math.round(event.loaded * 100 / event.total);
+      if (!event.lengthComputable) return;
+      var percent = Math.round(event.loaded * 100 / event.total);
+      progress.value = percent;
+      item.row.querySelector("[data-row-state]").textContent = text("uploading") + " " + percent + " %";
+      item.row.querySelector("[data-row-note]").textContent = size(event.loaded) + " / " + size(event.total);
     });
     request.upload.addEventListener("load", function () { setState(item, "processing", size(item.file.size)); });
     request.addEventListener("load", function () {

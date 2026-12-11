@@ -11,11 +11,12 @@
   <meta name="theme-color" content="{{ theme_color }}">
   <meta name="apple-mobile-web-app-title" content="{{ site_name }}">
   <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('branding.theme') }}">
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}" data-msg-required="{{ t('form.required') }}" data-msg-email="{{ t('form.email') }}">
 <a class="visually-hidden-focusable skip-link" href="#main">{{ t('nav.skip') }}</a>
 {% block body %}{% endblock %}
 {# Our own confirmation dialog for forms with data-confirm (see app.js). Without scripts the

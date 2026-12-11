@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('nav.shared') }}{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>{{ t('nav.shared') }}</h1><p class="text-secondary mb-0">{{ t('shared.intro', email=current_user.email_display) }}</p></div></div>
+<div class="page-head"><div><h1>{{ t('nav.shared') }}</h1><p class="page-sub">{{ t('shared.intro', email=current_user.email_display) }}</p></div></div>
 {% if rows %}
 <ul class="shared-list">
   {% for share, recipient in rows %}
@@ -27,6 +27,6 @@
 </section>
 {% endif %}
 {% else %}
-<section class="panel">{{ ui.empty_state(t('shared.empty') ~ ' ' ~ t('shared.empty_help'), t('shared.empty_profile') if current_user.role != 'guest' else '', url_for('files.index') if current_user.role != 'guest' else '', 'files') }}</section>
+<section class="panel">{{ ui.empty_state(t('shared.empty') ~ ' ' ~ t('shared.empty_help'), t('shared.empty_profile') if current_user.role != 'guest' else '', url_for('files.index') if current_user.role != 'guest' else '', 'files', 'people') }}</section>
 {% endif %}
 {% endblock %}

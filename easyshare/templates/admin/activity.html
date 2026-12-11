@@ -1,10 +1,38 @@
 {% extends "admin/base.html" %}
-{% block title %}{{ t('nav.activity') }}{% endblock %}
+{% block title %}{{ t('nav.activity') }}{% if current_user.role == 'owner' %}
+<div class="modal fade" id="clear-activity" tabindex="-1" aria-labelledby="clear-activity-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm-wide">
+    <form class="modal-content" method="post" action="{{ url_for('manage.activity_clear') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header"><div><h2 class="modal-title" id="clear-activity-title">{{ t('activity.clear_log') }}</h2>
+        <p class="modal-desc small">{{ t('activity.clear_help') }}</p></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t('action.close') }}"></button></div>
+      <div class="modal-body">
+        <fieldset class="clear-options"><legend class="visually-hidden">{{ t('activity.clear_what') }}</legend>
+          {% for value in ('30', '90', 'all') %}
+          <label><input class="form-check-input" type="radio" name="scope" value="{{ value }}"{% if value == '90' %} checked{% endif %}><span><span class="fw-medium d-block">{{ t('activity.clear_scope.' ~ value) }}</span></span></label>
+          {% endfor %}
+        </fieldset>
+        <p class="form-text mb-0">{{ t('activity.clear_note') }}</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t('action.cancel') }}</button>
+        <button class="btn btn-danger">{{ t('activity.clear_confirm') }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>{{ t('nav.activity') }}</h1>
-  <a class="btn btn-outline-secondary" href="{{ url_for('manage.activity_csv', **query) }}">{{ icon('download') }}{{ t('activity.export') }}</a>
+  <div><h1>{{ t('nav.activity') }}</h1><p class="page-sub">{{ t('page.activity_sub') }}</p></div>
+  <div class="form-actions">
+    <a class="btn btn-outline-secondary" href="{{ url_for('manage.activity_csv', **query) }}">{{ icon('download') }}{{ t('activity.export') }}</a>
+    {% if current_user.role == 'owner' %}<button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#clear-activity">{{ icon('trash-2') }}{{ t('activity.clear_log') }}</button>{% endif %}
+  </div>
 </div>
+<p class="retention">{{ icon('clock', 'icon-sm') }}<span>{{ t('activity.kept_forever') if retention == 'forever' else t('activity.kept_days', days=retention) }}</span>{% if current_user.role == 'owner' %}<a href="{{ url_for('settings.page') }}#system">{{ t('retention.change') }}</a>{% endif %}</p>
 <form class="filter-bar" method="get">
   {% if filters.file %}<input type="hidden" name="file" value="{{ filters.file }}">{% endif %}
   {% if filters.link %}<input type="hidden" name="link" value="{{ filters.link }}">{% endif %}
@@ -25,22 +53,54 @@
 </form>
 <section class="panel p-0">
   {% if events %}
-  <div class="table-responsive" tabindex="0" role="group" aria-label="{{ t('nav.activity') }}"><table class="table align-middle mb-0">
-    <thead><tr><th scope="col">{{ t('activity.time') }}</th><th scope="col">{{ t('activity.event') }}</th><th scope="col">{{ t('activity.who') }}</th><th scope="col">{{ t('activity.file') }}</th><th scope="col">{{ t('activity.link') }}</th><th scope="col">{{ t('activity.result') }}</th></tr></thead>
-    <tbody>{% for e in events %}{% set person = who(e) %}<tr>
-      <td class="text-nowrap text-secondary">{{ ui.when(e.occurred_at) }}</td>
-      <td title="{{ e.event_type }}">{{ event_label(e.event_type) }}{% if e.reason_code %}<div class="text-secondary small" title="{{ e.reason_code }}">{{ reason_label(e.reason_code) }}</div>{% endif %}</td>
-      <td>{{ person[0] or '—' }} {% if person[1] in ('verified', 'unverified', 'anonymous') %}<span class="text-secondary small">· {{ t('activity.identity.' ~ person[1]) }}</span>{% endif %}</td>
-      <td>{{ names.files.get(e.artifact_id, '—') }}</td>
-      <td>{{ names.links.get(e.share_id, '—') }}</td>
-      <td>{% if e.result == 'ok' %}<span class="state-quiet">{{ t('activity.ok') }}</span>{% else %}<span class="badge badge-status badge-status-suspended" title="{{ reason_label(e.reason_code) if e.reason_code else '' }}">{{ t('activity.' ~ e.result) }}</span>{% endif %}</td>
-    </tr>{% endfor %}</tbody>
-  </table></div>
-  {% elif query %}{{ ui.empty_state(t('activity.none'), t('activity.clear_filters'), url_for('manage.activity'), 'activity') }}
-  {% else %}{{ ui.empty_state(t('activity.none_yet'), t('shares.pick_file'), url_for('files.index'), 'link') }}{% endif %}
+  <div class="event-list" role="list" aria-label="{{ t('nav.activity') }}">
+  {% set ns = namespace(day='') %}
+  {% for e in events %}{% set person = who(e) %}{% set group = e.event_type.split('.')[0] %}
+    {% set today = e.occurred_at|day %}
+    {% if today != ns.day %}{% set ns.day = today %}<div class="event-day" role="presentation">{{ today }}</div>{% endif %}
+    <div class="event-row{% if e.result != 'ok' %} is-{{ e.result }}{% endif %}" role="listitem">
+      {% set glyph = {'share.opened': 'eye', 'share.downloaded': 'download', 'share.code_sent': 'mail', 'share.pin_failed': 'key-round', 'share.created': 'link', 'share.revoked': 'ban', 'auth.login': 'user', 'artifact.created': 'upload', 'version.published': 'check', 'activity.cleared': 'trash-2'}.get(e.event_type) or {'share': 'link', 'auth': 'key-round', 'artifact': 'file', 'version': 'clock', 'user': 'user', 'token': 'key-round', 'folder': 'folder', 'settings': 'settings', 'errors': 'bug', 'activity': 'activity'}.get(group, 'activity') %}
+      <span class="event-dot{% if e.event_type in ('share.opened', 'share.downloaded') and e.result == 'ok' %} tone-ok{% endif %}" aria-hidden="true">{{ icon(glyph) }}</span>
+      <div class="min-w-0"><div class="event-what" title="{{ e.event_type }}">{{ event_label(e.event_type) }}{% if e.result != 'ok' %} <span class="badge badge-status badge-status-suspended" title="{{ reason_label(e.reason_code) if e.reason_code else '' }}">{{ t('activity.' ~ e.result) }}</span>{% endif %}</div>
+        {% if e.reason_code %}<div class="text-secondary" title="{{ e.reason_code }}">{{ reason_label(e.reason_code) }}</div>{% endif %}</div>
+      <div class="min-w-0 event-ref"><span class="visually-hidden">{{ t('activity.who') }}: </span>{{ person[0] or '—' }}{% if person[1] in ('verified', 'unverified', 'anonymous') %}<div class="text-secondary">{{ t('activity.identity.' ~ person[1]) }}</div>{% endif %}</div>
+      <div class="min-w-0 event-ref">{% set file_name = names.files.get(e.artifact_id) %}{% set link_name = names.links.get(e.share_id) %}
+        {% if file_name %}<a class="file-link" href="{{ url_for('manage.activity', file=e.artifact_id) }}">{{ icon('file', 'icon-sm') }}<span class="text-truncate">{{ file_name }}</span></a>{% endif %}
+        {% if link_name %}<div class="text-secondary text-truncate">{{ icon('link', 'icon-sm') }} <a class="link-secondary" href="{{ url_for('manage.activity', link=e.share_id) }}">{{ link_name }}</a></div>{% endif %}
+        {% if not file_name and not link_name %}<span class="text-secondary">—</span>{% endif %}</div>
+      <span class="event-time"><time datetime="{{ e.occurred_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}" title="{{ e.occurred_at|dt }}">{{ e.occurred_at|local_input('%H:%M') }}</time></span>
+    </div>
+  {% endfor %}
+  </div>
+  {% elif query %}{{ ui.empty_state(t('activity.none'), t('activity.clear_filters'), url_for('manage.activity'), 'activity', 'search') }}
+  {% else %}{{ ui.empty_state(t('activity.none_yet'), t('shares.pick_file'), url_for('files.index'), 'link', 'activity') }}{% endif %}
 </section>
-<nav class="form-actions" aria-label="{{ t('activity.pages') }}">
+<nav class="form-actions pager" aria-label="{{ t('activity.pages') }}">
   {% if page_no > 1 %}<a class="btn btn-outline-secondary" href="{{ url_for('manage.activity', page=page_no - 1, **query) }}">{{ t('activity.newer') }}</a>{% endif %}
   {% if has_next %}<a class="btn btn-outline-secondary" href="{{ url_for('manage.activity', page=page_no + 1, **query) }}">{{ t('activity.older') }}</a>{% endif %}
 </nav>
+{% if current_user.role == 'owner' %}
+<div class="modal fade" id="clear-activity" tabindex="-1" aria-labelledby="clear-activity-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm-wide">
+    <form class="modal-content" method="post" action="{{ url_for('manage.activity_clear') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header"><div><h2 class="modal-title" id="clear-activity-title">{{ t('activity.clear_log') }}</h2>
+        <p class="modal-desc small">{{ t('activity.clear_help') }}</p></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t('action.close') }}"></button></div>
+      <div class="modal-body">
+        <fieldset class="clear-options"><legend class="visually-hidden">{{ t('activity.clear_what') }}</legend>
+          {% for value in ('30', '90', 'all') %}
+          <label><input class="form-check-input" type="radio" name="scope" value="{{ value }}"{% if value == '90' %} checked{% endif %}><span><span class="fw-medium d-block">{{ t('activity.clear_scope.' ~ value) }}</span></span></label>
+          {% endfor %}
+        </fieldset>
+        <p class="form-text mb-0">{{ t('activity.clear_note') }}</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t('action.cancel') }}</button>
+        <button class="btn btn-danger">{{ t('activity.clear_confirm') }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

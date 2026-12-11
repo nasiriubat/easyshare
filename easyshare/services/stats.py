@@ -31,7 +31,7 @@ def _count(user: User, event: str, since, until=None, result: str | None = None)
 
 def link_opens(share_ids: list[str]) -> dict[str, tuple[int, object]]:
     """How often each link was opened and when last, from the activity that is still kept
-    (activity older than 90 days is removed by the cleanup)."""
+    (older activity is removed by the cleanup, after the retention set in Settings)."""
     if not share_ids:
         return {}
     rows = db.execute(select(ActivityEvent.share_id, func.count(), func.max(ActivityEvent.occurred_at)).where(

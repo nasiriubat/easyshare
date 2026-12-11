@@ -92,9 +92,44 @@
   {% else %}<span class="state-quiet">{{ icon('key-round' if mode == 'pin' else 'mail', 'icon-sm') }}{{ label }}</span>{% endif %}
 {% endmacro %}
 
+{# A small line drawing for empty lists: drawn with CSS colours, so it follows the theme and accent. #}
+{% macro empty_art(kind='files') %}
+<svg class="empty-art" viewBox="0 0 112 76" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+{% if kind == 'link' %}
+  <rect class="ea-soft" x="10" y="26" width="44" height="24" rx="12"/><rect class="ea-fill" x="58" y="26" width="44" height="24" rx="12"/>
+  <path class="ea-accent" d="M40 38h32"/><circle class="ea-accent-fill ea-accent" cx="56" cy="38" r="5"/>
+  <path d="M22 38h6M84 38h6"/>
+{% elif kind == 'activity' %}
+  <rect class="ea-fill" x="14" y="10" width="84" height="56" rx="8"/><path d="M14 22h84"/>
+  <circle cx="21" cy="16" r="1.5"/><circle cx="27" cy="16" r="1.5"/>
+  <path class="ea-accent" d="M24 46h12l5-12 8 22 7-16 5 6h27"/>
+{% elif kind == 'search' %}
+  <rect class="ea-soft" x="20" y="8" width="52" height="62" rx="6"/><path d="M30 22h28M30 30h32M30 38h20"/>
+  <circle class="ea-fill ea-accent" cx="72" cy="46" r="13"/><path class="ea-accent" d="m81.5 55.5 9 9"/>
+{% elif kind == 'folder' %}
+  <path class="ea-soft" d="M18 22a5 5 0 0 1 5-5h20l7 7h39a5 5 0 0 1 5 5v35a5 5 0 0 1-5 5H23a5 5 0 0 1-5-5z"/>
+  <path class="ea-fill" d="M18 34a5 5 0 0 1 5-5h66a5 5 0 0 1 5 5v30a5 5 0 0 1-5 5H23a5 5 0 0 1-5-5z"/>
+  <path class="ea-accent" d="M56 41v16M48 49h16"/>
+{% elif kind == 'trash' %}
+  <path class="ea-fill" d="M34 24h44l-4 44a4 4 0 0 1-4 4H42a4 4 0 0 1-4-4z"/><path d="M28 24h56M48 24v-6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6"/>
+  <path class="ea-accent" d="M50 36v24M62 36v24"/>
+{% elif kind == 'people' %}
+  <circle class="ea-soft" cx="42" cy="30" r="11"/><path class="ea-soft" d="M22 66c2-11 10-17 20-17s18 6 20 17"/>
+  <circle class="ea-fill ea-accent" cx="72" cy="34" r="9"/><path class="ea-accent" d="M58 66c2-9 7-14 14-14s12 5 14 14"/>
+{% elif kind == 'check' %}
+  <circle class="ea-fill" cx="56" cy="38" r="26"/><path class="ea-accent" d="m45 38 8 8 15-16"/>
+{% else %}
+  <rect class="ea-soft" x="22" y="14" width="46" height="56" rx="6" transform="rotate(-6 45 42)"/>
+  <rect class="ea-fill" x="40" y="8" width="48" height="60" rx="6"/><path d="M50 22h28M50 30h28M50 38h18"/>
+  <circle class="ea-fill ea-accent" cx="84" cy="58" r="11"/><path class="ea-accent" d="M84 63v-10M79.5 57.5 84 53l4.5 4.5"/>
+{% endif %}
+</svg>
+{% endmacro %}
+
 {# An empty list says what to do next, with one button. #}
-{% macro empty_state(text, label='', href='', glyph='plus') %}
+{% macro empty_state(text, label='', href='', glyph='plus', art='files') %}
   <div class="empty">
+    {{ empty_art(art) }}
     <p class="{{ 'mb-3' if label else 'mb-0' }}">{{ text }}</p>
     {% if label %}<a class="btn btn-primary" href="{{ href }}">{{ icon(glyph) }}{{ label }}</a>{% endif %}
   </div>
@@ -218,3 +253,77 @@
 
 {# Dates that read like speech: "3 days ago". The exact time is in the title. #}
 {% macro when(value) %}{% if value %}<time datetime="{{ value.strftime('%Y-%m-%dT%H:%M:%SZ') }}" title="{{ value|dt }}">{{ value|ago }}</time>{% else %}—{% endif %}{% endmacro %}
+
+{# Selecting files: the form the actions post to, a plain bar that works without scripts, and with
+   scripts a floating action bar with Move (folder picker), Copy, Tag and Move to trash.
+   Tick boxes anywhere on the page join the form with form="bulk-form". #}
+{% macro bulk_tools(folder_tree, current_folder=none) %}
+<form method="post" action="{{ url_for('manage.bulk') }}" id="bulk-form" data-bulk>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+  <div class="bulk-fallback" data-bulk-bar>
+    <span class="text-secondary" data-bulk-count data-template="{{ t('bulk.selected') }}">{{ t('bulk.hint') }}</span>
+    <label class="visually-hidden" for="bulk-action">{{ t('bulk.action') }}</label>
+    <select class="form-select form-select-sm w-auto" id="bulk-action" name="action" data-bulk-action>
+      <option value="move">{{ t('bulk.move') }}</option>
+      <option value="copy">{{ t('bulk.copy') }}</option>
+      <option value="tag">{{ t('bulk.tag') }}</option>
+      <option value="trash">{{ t('bulk.trash') }}</option>
+    </select>
+    <select class="form-select form-select-sm w-auto" name="folder_id" aria-label="{{ t('files.folder') }}" data-bulk-for="move">
+      <option value="">{{ t('files.no_folder') }}</option>
+      {% for folder, level in folder_tree %}<option value="{{ folder.id }}">{{ '— ' * level }}{{ folder.name }}</option>{% endfor %}
+    </select>
+    <input class="form-control form-control-sm w-auto" name="tag" maxlength="40" placeholder="{{ t('tags.one') }}" aria-label="{{ t('tags.one') }}" data-bulk-for="tag">
+    <button class="btn btn-outline-secondary btn-sm" data-bulk-apply>{{ t('bulk.apply') }}</button>
+  </div>
+</form>
+<div class="select-bar" role="region" aria-label="{{ t('bulk.toolbar') }}" data-select-bar hidden>
+  <span class="select-count" role="status" aria-live="polite"><b data-select-n>0</b><span>{{ t('bulk.selected_word') }}</span></span>
+  <button type="button" class="btn" data-select-all>{{ icon('check') }}<span class="btn-label">{{ t('bulk.select_page') }}</span></button>
+  <span class="select-sep" aria-hidden="true"></span>
+  <button type="button" class="btn" data-select-move aria-haspopup="dialog">{{ icon('folder') }}<span class="btn-label">{{ t('bulk.move_short') }}</span></button>
+  <button type="submit" class="btn" form="bulk-form" name="action" value="copy" data-select-submit>{{ icon('copy') }}<span class="btn-label">{{ t('bulk.copy_short') }}</span></button>
+  <button type="button" class="btn" data-select-tag aria-haspopup="dialog">{{ icon('tag') }}<span class="btn-label">{{ t('bulk.tag_short') }}</span></button>
+  <button type="submit" class="btn btn-select-danger" form="bulk-form" name="action" value="trash" data-select-submit>{{ icon('trash-2') }}<span class="btn-label">{{ t('bulk.trash') }}</span></button>
+  <span class="select-sep" aria-hidden="true"></span>
+  <button type="button" class="btn btn-select-clear" data-select-clear aria-label="{{ t('bulk.clear') }}" title="{{ t('bulk.clear') }} (Esc)">{{ icon('x') }}</button>
+</div>
+<div class="modal fade" id="move-dialog" tabindex="-1" aria-labelledby="move-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm-wide">
+    <div class="modal-content">
+      <div class="modal-header"><div><h2 class="modal-title" id="move-title">{{ t('bulk.move') }}</h2><p class="modal-desc small" data-select-summary></p></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t('action.close') }}"></button></div>
+      <div class="modal-body">
+        <fieldset><legend class="visually-hidden">{{ t('files.folder') }}</legend>
+        <div class="folder-pick">
+          <label><input type="radio" name="folder_id" value="" form="bulk-form" disabled data-pick>{{ icon('files') }}<span>{{ t('files.no_folder') }}</span></label>
+          {% for folder, level in folder_tree %}
+          <label class="lvl-{{ level }}"><input type="radio" name="folder_id" value="{{ folder.id }}" form="bulk-form" disabled data-pick{% if current_folder and current_folder.id == folder.id %} data-current{% endif %}>{{ icon('folder') }}<span class="text-truncate">{{ folder.name }}</span></label>
+          {% endfor %}
+        </div></fieldset>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t('action.cancel') }}</button>
+        <button type="submit" class="btn btn-primary" form="bulk-form" name="action" value="move" data-move-ok disabled>{{ t('bulk.move_here') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal fade" id="tag-dialog" tabindex="-1" aria-labelledby="tag-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm-wide">
+    <div class="modal-content">
+      <div class="modal-header"><div><h2 class="modal-title" id="tag-title">{{ t('bulk.tag') }}</h2><p class="modal-desc small" data-select-summary></p></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t('action.close') }}"></button></div>
+      <div class="modal-body">
+        <label class="form-label" for="bulk-tag">{{ t('tags.one') }}</label>
+        <input class="form-control" id="bulk-tag" name="tag" form="bulk-form" maxlength="40" autocomplete="off" disabled data-tag-input>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t('action.cancel') }}</button>
+        <button type="submit" class="btn btn-primary" form="bulk-form" name="action" value="tag" data-tag-ok>{{ t('bulk.tag') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endmacro %}

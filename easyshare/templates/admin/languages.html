@@ -2,7 +2,7 @@
 {% block title %}{{ t('nav.languages') }}{% endblock %}
 {% block content %}
 {{ ui.crumbs([(t('nav.settings'), url_for('settings.page') + '#system'), (t('nav.languages'), '')]) }}
-<div class="page-head"><h1>{{ t('nav.languages') }}</h1></div>
+<div class="page-head"><div><h1>{{ t('nav.languages') }}</h1><p class="page-sub">{{ t('settings.languages_help') }}</p></div></div>
 <div class="panel-grid">
 <section class="panel p-0" aria-labelledby="list-heading">
   <div class="panel-head"><h2 id="list-heading" class="panel-title mb-0">{{ t('languages.available') }}</h2></div>
