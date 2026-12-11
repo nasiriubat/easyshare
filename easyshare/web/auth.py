@@ -1,12 +1,17 @@
 """Sign-in, sign-out, second factor, one-time account links and display preferences."""
 from __future__ import annotations
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+import re
+import secrets
+from typing import Optional
 
-from sqlalchemy import select
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from sqlalchemy import func, select
+
+from .. import clock
 
 from ..db import db
-from ..models import User
+from ..models import KnownDevice, User
 from ..services import ValidationError, audit, auth, ratelimit, settings, users
 from . import mailer
 from .hooks import (
@@ -35,6 +40,41 @@ def _client() -> str:
 def link_signin_on() -> bool:
     """Emailed sign-in links need a working mail server and the owner's setting."""
     return mailer.available() and bool(settings.get("link_signin"))
+
+
+DEVICE_COOKIE = "es_device"
+
+
+def _sign_in(user: User, method: str, stage: str = "full") -> tuple[str, Optional[str]]:
+    """Start a session. Returns (session token, device token): the device token is set when
+    the sign-in is complete, and the caller hands both to `_finish`."""
+    token = auth.start_session(user, stage=stage, method=method, user_agent=request.headers.get("User-Agent"),
+                               ip=_client())
+    if stage != "full":
+        return token, None
+    device = request.cookies.get(DEVICE_COOKIE, "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", device):
+        device = secrets.token_urlsafe(24)
+    # Tell the account about a sign-in from a browser it has not used before. Not for a guest (who
+    # just came from their own mailbox), and not for an account's very first browser.
+    earlier = db.scalar(select(func.count()).select_from(KnownDevice).where(KnownDevice.user_id == user.id)) or 0
+    known = auth.remember_device(user, device)
+    g.new_device_alert = (not known and earlier > 0 and user.role != "guest" and mailer.available())
+    return token, device
+
+
+def _finish(response, user: User, token: str, device: Optional[str]):
+    """Set the cookies of a sign-in and, after the commit, send the new-browser alert if one is due."""
+    set_session_cookie(response, token)
+    if device is not None:
+        response.set_cookie(DEVICE_COOKIE, device, max_age=2 * 31536000, secure=not cfg().dev, samesite="Lax",
+                            httponly=True, path="/")
+        if g.pop("new_device_alert", False):
+            mailer.send(user.email_display, _translate("mail.new_device.subject", site=g.site_name),
+                        _translate("mail.new_device.body", site=g.site_name, time=clock.now().strftime("%Y-%m-%d %H:%M UTC"),
+                                   device=auth.describe_agent(request.headers.get("User-Agent")) or "—", ip=_client(),
+                                   url=cfg().app_url + url_for("admin.profile") + "#sessions"))
+    return response
 
 
 def _home(user: User) -> str:
@@ -77,16 +117,14 @@ def login():
     if g.session is not None:
         auth.revoke_session(g.session)
     stage = "totp_pending" if user.totp_enabled else "full"
-    token = auth.start_session(user, stage=stage)
+    token, device = _sign_in(user, "password", stage)
     if stage == "full":
         audit.record("auth.login", actor_user_id=user.id)
         target = next_url or _home(user)
     else:
         target = url_for("auth.totp", next=next_url)
     db.commit()
-    response = redirect(target)
-    set_session_cookie(response, token)
-    return response
+    return _finish(redirect(target), user, token, device)
 
 
 @bp.route("/login/link", methods=["GET", "POST"])
@@ -144,13 +182,11 @@ def link_use(token: str):
     if g.session is not None:
         auth.revoke_session(g.session)
     stage = "totp_pending" if user.totp_enabled else "full"
-    session_token = auth.start_session(user, stage=stage, method="email_link")
+    session_token, device = _sign_in(user, "email_link", stage)
     if stage == "full":
         audit.record("auth.login", actor_user_id=user.id, metadata={"method": "email_link"})
     db.commit()
-    response = redirect(_home(user) if stage == "full" else url_for("auth.totp"))
-    set_session_cookie(response, session_token)
-    return response
+    return _finish(redirect(_home(user) if stage == "full" else url_for("auth.totp")), user, session_token, device)
 
 
 @bp.route("/login/forgot", methods=["GET", "POST"])
@@ -216,12 +252,10 @@ def totp():
         return render_template("auth/totp.html", next_url=next_url, error=_translate("totp.invalid")), 401
 
     auth.revoke_session(sess)
-    token = auth.start_session(user, stage="full", method=method)
+    token, device = _sign_in(user, method)
     audit.record("auth.login", actor_user_id=user.id, metadata={"method": method})
     db.commit()
-    response = redirect(next_url or url_for("admin.overview"))
-    set_session_cookie(response, token)
-    return response
+    return _finish(redirect(next_url or url_for("admin.overview")), user, token, device)
 
 
 @bp.route("/logout", methods=["POST"])
@@ -257,14 +291,13 @@ def account_token(token: str):
                 if g.session is not None:
                     auth.revoke_session(g.session)
                 stage = "totp_pending" if user.totp_enabled else "full"
-                session_token = auth.start_session(user, stage=stage, method="account_link")
+                session_token, device = _sign_in(user, "account_link", stage)
                 if stage == "full":
                     audit.record("auth.login", actor_user_id=user.id, metadata={"method": "account_link"})
                 db.commit()
                 flash(_translate("account.signed_in" if stage == "full" else "account.password_saved_code"), "success")
-                response = redirect(url_for("admin.overview") if stage == "full" else url_for("auth.totp"))
-                set_session_cookie(response, session_token)
-                return response
+                return _finish(redirect(url_for("admin.overview") if stage == "full" else url_for("auth.totp")),
+                               user, session_token, device)
             except ValidationError as exc:
                 db.rollback()
                 error = _translate(exc.key, **exc.params)

@@ -98,6 +98,8 @@ def landing(slug: str):
         if ratelimit.blocked(cfg().credential_pepper, key, 60, 300):
             abort(429)
         ratelimit.hit(cfg().credential_pepper, key, 300)
+        if not shares.claim_open(share):
+            return _used_up(share)
         token = shares.start_viewer_session(share, "full", "public")
         db.commit()
         return _set_cookie(redirect(url_for("viewer.landing", slug=slug)), share, token)
@@ -105,12 +107,21 @@ def landing(slug: str):
         if share.folder_id:
             return _folder_index(share, session)
         return _view(share, session, None)
+    if shares.used_up(share):
+        return _used_up(share)     # nobody new gets in; people already inside finish their visit
     admitted = _admit_account(share, session)
     if admitted is not None:
         return admitted
     _event("share.gate", share, session)
     db.commit()
     return _gate(share, session)
+
+
+def _used_up(share: Share):
+    """The link's open limit is reached: the same neutral page as any link that does not work."""
+    _event("share.auth", share, None, result="denied", reason_code="open_limit")
+    db.commit()
+    return _unavailable()
 
 
 def _admit_account(share: Share, session: Optional[Session]):
@@ -125,6 +136,8 @@ def _admit_account(share: Share, session: Optional[Session]):
     if session is not None:
         session.revoked_at = clock.now()
     stage = "pin_pending" if share.mode == "email_pin" else "full"
+    if stage == "full" and not shares.claim_open(share):
+        return _used_up(share)
     token = shares.start_viewer_session(share, stage, "email_account", recipient=recipient)
     audit.record("share.auth", actor_type="recipient", share_id=share.id, artifact_id=share.artifact_id,
                  recipient_id=recipient.id, metadata={"auth": "email_account", "complete": stage == "full"})
@@ -282,6 +295,8 @@ def verify_pin(slug: str):
         recipient = session.recipient
     else:
         method = "pin_" + share.pin_strategy
+    if not shares.claim_open(share):
+        return _used_up(share)
     if session is not None:
         session.revoked_at = session.revoked_at or clock.now()
     token = shares.start_viewer_session(share, "full", method, recipient=recipient)
@@ -340,8 +355,10 @@ def verify_code(slug: str):
         db.commit()
         return _gate(share, session, _t("gate.bad_code"), 401)
 
-    session.revoked_at = clock.now()
     stage = "pin_pending" if share.mode == "email_pin" else "full"
+    if stage == "full" and not shares.claim_open(share):
+        return _used_up(share)
+    session.revoked_at = clock.now()
     token = shares.start_viewer_session(share, stage, "email_otp", recipient=recipient)
     audit.record("share.auth", actor_type="recipient", share_id=share.id, artifact_id=share.artifact_id,
                  recipient_id=recipient.id, metadata={"auth": "email_otp", "complete": stage == "full"})

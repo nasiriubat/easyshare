@@ -97,6 +97,20 @@ class LoginLink(Base):
     created_at: Mapped[datetime] = mapped_column(default=clock.now)
 
 
+class KnownDevice(Base):
+    """A browser an account has signed in from, remembered by the digest of a cookie.
+    A sign-in from a browser that is not here is reported to the account by email."""
+
+    __tablename__ = "known_devices"
+    __table_args__ = (Index("uq_known_devices", "user_id", "device_hash", unique=True),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    device_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(default=clock.now)
+    last_seen_at: Mapped[datetime] = mapped_column(default=clock.now)
+
+
 class Session(Base):
     __tablename__ = "sessions"
     __table_args__ = (
@@ -118,6 +132,9 @@ class Session(Base):
     expires_at: Mapped[datetime] = mapped_column()
     revoked_at: Mapped[Optional[datetime]] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(default=clock.now)
+    # Shown to the account's owner in their list of sessions, so they can recognise each one.
+    user_agent: Mapped[Optional[str]] = mapped_column(String(300))
+    ip: Mapped[Optional[str]] = mapped_column(String(64))
     # Viewer sessions are scoped to exactly one share (and one recipient grant, if any).
     share_id: Mapped[Optional[str]] = mapped_column(ForeignKey("shares.id", ondelete="CASCADE"))
     recipient_id: Mapped[Optional[str]] = mapped_column(ForeignKey("recipients.id", ondelete="CASCADE"))
@@ -322,6 +339,9 @@ class Share(Timestamps, Base):
     # A folder link lists the folder's own files; with this it also lists everything in its subfolders.
     # Chosen when the link is made and never changed, so a sent link cannot quietly start showing more.
     include_subfolders: Mapped[bool] = mapped_column(default=False, server_default="0")
+    # Optional cap on how many times people get through the link's check; opens_used counts them.
+    max_opens: Mapped[Optional[int]] = mapped_column(Integer)
+    opens_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Where the link was made: in the web app, by a REST API call, or by an agent through MCP.
     created_via: Mapped[str] = mapped_column(String(8), default="app", server_default="app")
     public_confirmed_at: Mapped[Optional[datetime]] = mapped_column()

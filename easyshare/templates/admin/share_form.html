@@ -87,7 +87,7 @@
       </div>
     </div>
 
-    <details class="advanced mb-4"{% if form.slug or form.starts_on or form.expiry == 'custom' or form.version_policy == 'latest' %} open{% endif %}>
+    <details class="advanced mb-4"{% if form.slug or form.starts_on or form.max_opens or form.expiry == 'custom' or form.version_policy == 'latest' %} open{% endif %}>
       <summary>{{ t('shares.advanced') }}</summary>
       <div class="row g-3 mt-1">
         <div class="col-sm-6">
@@ -117,6 +117,11 @@
             <input class="form-check-input" type="checkbox" id="notify_first" name="notify_first" value="1"{% if form.notify_first %} checked{% endif %}{% if not mail_enabled %} disabled{% endif %}>
             <label class="form-check-label" for="notify_first">{{ t('shares.notify_first') }}{% if not mail_enabled %} <span class="text-secondary">— {{ t('mode.off.mail') }}</span>{% endif %}</label>
           </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="max_opens">{{ t('shares.max_opens') }}</label>
+          <input class="form-control" type="number" id="max_opens" name="max_opens" value="{{ form.max_opens }}" min="1" max="100000" inputmode="numeric" aria-describedby="max-opens-help">
+          <div class="form-text" id="max-opens-help">{{ t('shares.max_opens_help') }}</div>
         </div>
         <div class="col-12">
           <label class="form-label" for="slug">{{ t('shares.slug') }}</label>

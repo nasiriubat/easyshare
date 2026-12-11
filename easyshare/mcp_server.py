@@ -177,9 +177,12 @@ def publish_version(client: Client, artifact_id: str, version_id: str, confirm_p
 def create_share_link(client: Client, label: str, mode: str, artifact_id: str = "", folder_id: str = "",
                       pin_strategy: str = "", recipients: Optional[list[str]] = None, viewing_mode: str = "preview",
                       expires_at: str = "", never_expires: bool = False, version_policy: str = "fixed",
-                      watermark: bool = False, confirm_public: bool = False, include_subfolders: bool = False) -> dict:
+                      watermark: bool = False, confirm_public: bool = False, include_subfolders: bool = False,
+                      max_opens: int = 0) -> dict:
     """Create a link to a file or a folder. mode is explicit: pin, email, email_pin or public.
-    A folder link lists the folder's own files; include_subfolders adds everything below it."""
+    A folder link lists the folder's own files; include_subfolders adds everything below it.
+    max_opens stops the link after that many people got through its check (0 = no limit).
+    Without expires_at or never_expires the link ends after the installation's default period."""
     if bool(artifact_id) == bool(folder_id):
         raise EasyShareError(0, "bad_input", "Give exactly one of artifact_id or folder_id.")
     body: dict[str, Any] = {"label": label, "mode": mode, "viewing_mode": viewing_mode, "watermark": bool(watermark),
@@ -190,6 +193,8 @@ def create_share_link(client: Client, label: str, mode: str, artifact_id: str = 
         body["recipients"] = list(recipients)
     if expires_at:
         body["expires_at"] = expires_at
+    if max_opens:
+        body["max_opens"] = int(max_opens)
     if artifact_id:
         body["version_policy"] = version_policy
         return client.call("POST", f"/files/{_seg(artifact_id)}/shares", body)

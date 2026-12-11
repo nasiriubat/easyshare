@@ -51,6 +51,7 @@ class ShareInput:
     watermark: bool = False
     fixed_version_id: Optional[str] = None  # only used when duplicating a fixed-version link
     include_subfolders: bool = False        # folder links only
+    max_opens: Optional[int] = None         # stop after this many opens; None = no limit
 
 
 @dataclass
@@ -382,7 +383,8 @@ def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifa
                     raise ValidationError("shares.error.version_policy")
                 fixed_version_id = pinned.id
 
-    expires_at = None if data.never_expires else (data.expires_at or now + DEFAULT_EXPIRY)
+    expires_at = None if data.never_expires else (data.expires_at or default_expiry(now))
+    max_opens = _clean_max_opens(data.max_opens)
     if expires_at is not None and expires_at <= now:
         raise ValidationError("shares.error.expiry_past")
     if data.starts_at is not None and expires_at is not None and data.starts_at >= expires_at:
@@ -395,6 +397,7 @@ def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifa
         artifact_id=artifact.id if artifact else None,
         folder_id=folder.id if folder else None,
         include_subfolders=bool(data.include_subfolders) and folder is not None,
+        max_opens=max_opens,
         creator_id=actor.id,
         label=label,
         slug=_validate_slug(data.slug) if data.slug.strip() else _random_slug(),
@@ -440,6 +443,43 @@ class ShareUpdate:
     notify_first: Optional[bool] = None
     watermark: Optional[bool] = None
     confirm_public: bool = False
+    max_opens: Optional[int] = None
+    clear_max_opens: bool = False
+
+
+MAX_OPENS_LIMIT = 100000
+
+
+def default_expiry(now: datetime) -> Optional[datetime]:
+    """When a new link ends if its maker does not say: the owner's setting (30 days unless changed)."""
+    from . import settings
+
+    choice = str(settings.get("default_expiry"))
+    return None if choice == "never" else now + timedelta(days=int(choice))
+
+
+def _clean_max_opens(value: Optional[int]) -> Optional[int]:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_OPENS_LIMIT:
+        raise ValidationError("shares.error.max_opens")
+    return value
+
+
+def used_up(share: Share) -> bool:
+    return share.max_opens is not None and share.opens_used >= share.max_opens
+
+
+def claim_open(share: Share) -> bool:
+    """Count one person getting through the link's check. False if the link's limit is
+    already reached. One statement, so two people arriving together cannot both take the last place."""
+    from sqlalchemy import or_
+
+    done = db.execute(update(Share).where(Share.id == share.id,
+                                          or_(Share.max_opens.is_(None), Share.opens_used < Share.max_opens))
+                      .values(opens_used=Share.opens_used + 1)).rowcount == 1
+    db.refresh(share)
+    return done
 
 
 def _require_viewable(version: Optional[Version], viewing_mode: str) -> None:
@@ -474,6 +514,10 @@ def edit(actor: User, share: Share, data: ShareUpdate) -> None:
         if share.artifact_id:
             _require_viewable(resolve_version(share), data.viewing_mode)
         share.viewing_mode = data.viewing_mode
+    if data.clear_max_opens:
+        share.max_opens = None
+    elif data.max_opens is not None:
+        share.max_opens = _clean_max_opens(data.max_opens)   # raising it lets people in again
     now = clock.now()
     longer = data.never_expires and share.expires_at is not None or (
         data.expires_at is not None and share.expires_at is not None and data.expires_at > share.expires_at)
@@ -516,7 +560,7 @@ def duplicate(actor: User, cfg: Config, share: Share, confirm_public: bool = Fal
         version_policy=share.version_policy, confirm_public=confirm_public,
         notify_first=share.notify_first, watermark=watermark_on(share),
         fixed_version_id=share.fixed_version_id,  # the copy serves the same version, not a newer one
-        include_subfolders=share.include_subfolders)
+        include_subfolders=share.include_subfolders, max_opens=share.max_opens)
     return create(actor, cfg, data, artifact=share.artifact if share.artifact_id else None,
                   folder=share.folder if share.folder_id else None, via=via)
 

@@ -27,6 +27,9 @@ will get an answer within a week. Only the latest release is supported.
   recipient list, and every unavailable link looks the same.
 - **Credentials are stored as hashes.** Passwords and PINs use Argon2id; tokens, sessions
   and emailed codes are stored as digests. PINs and API tokens are shown once.
+- **Sign-ins are visible to the account.** A sign-in from a browser the account has not
+  used before is reported to it by email, and the profile lists every signed-in session
+  with a way to end it.
 - **Guessing is rate limited** for sign-in, two-factor codes, PINs, emailed codes and
   requests for sign-in or reset links.
 - **Guest accounts are fenced in.** A guest signs in with a one-time link sent to their

@@ -227,7 +227,26 @@ def profile():
             db.commit()
             flash(_t("profile.saved"), "success")
         return redirect(url_for("admin.profile"))
-    return render_template("admin/profile.html")
+    return render_template("admin/profile.html", sessions=auth.list_sessions(g.user), describe=auth.describe_agent)
+
+
+@bp.route("/profile/sessions", methods=["POST"])
+@login_required
+def profile_sessions():
+    """Sign out one other session, or all of them. The session making the request always stays."""
+    chosen = request.form.get("session", "")
+    if chosen:
+        mine = {sess.id: sess for sess in auth.list_sessions(g.user)}
+        if chosen in mine and chosen != g.session.id:
+            auth.revoke_session(mine[chosen])
+            audit.record("auth.session_ended", actor_user_id=g.user.id)
+            flash(_t("profile.session_ended"), "success")
+    else:
+        count = auth.revoke_user_sessions(g.user.id, except_id=g.session.id)
+        audit.record("auth.sessions_ended", actor_user_id=g.user.id, metadata={"count": count})
+        flash(_t("profile.sessions_ended", count=count), "success")
+    db.commit()
+    return redirect(url_for("admin.profile") + "#sessions")
 
 
 @bp.route("/profile/password", methods=["POST"])

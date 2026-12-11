@@ -275,7 +275,7 @@ def share_json(s: Share) -> dict:
         "fixed_version_id": s.fixed_version_id, "viewing_mode": s.viewing_mode, "starts_at": iso(s.starts_at),
         "expires_at": iso(s.expires_at), "recipient_count": len(s.recipients), "created_at": iso(s.created_at),
         "watermark": shares.watermark_on(s), "notify_first": s.notify_first, "created_via": s.created_via,
-        "include_subfolders": s.include_subfolders,
+        "include_subfolders": s.include_subfolders, "max_opens": s.max_opens, "opens_used": s.opens_used,
     }
 
 
@@ -485,7 +485,7 @@ def file_activity(file_id: str):
 
 SHARE_FIELDS = {"label", "mode", "pin_strategy", "recipients", "viewing_mode", "expires_at", "never_expires",
                 "starts_at", "version_policy", "slug", "confirm_public", "watermark", "notify_first",
-                "include_subfolders"}
+                "include_subfolders", "max_opens"}
 
 
 def _share_input() -> shares.ShareInput:
@@ -506,6 +506,7 @@ def _share_input() -> shares.ShareInput:
         version_policy=str(data.get("version_policy", "fixed")), slug=str(data.get("slug", "")),
         confirm_public=bool(data.get("confirm_public")), watermark=bool(data.get("watermark")),
         notify_first=bool(data.get("notify_first")), include_subfolders=bool(data.get("include_subfolders")),
+        max_opens=data.get("max_opens"),
     )
 
 
@@ -564,7 +565,7 @@ def update_share(share_id: str):
     if share.mode == "public":
         need("shares:public")  # extending or widening a public link is a public act
     data = only(body(), {"label", "viewing_mode", "expires_at", "never_expires", "starts_at", "watermark", "notify_first",
-                         "confirm_public"})
+                         "confirm_public", "max_opens"})
     strings(data, "label", "viewing_mode")
     change = shares.ShareUpdate(
         label=data.get("label"), viewing_mode=data.get("viewing_mode"),
@@ -572,7 +573,8 @@ def update_share(share_id: str):
         starts_at=parse_time(data.get("starts_at"), "starts_at"),
         clear_start="starts_at" in data and data["starts_at"] is None,
         notify_first=data.get("notify_first"), watermark=data.get("watermark"),
-        confirm_public=bool(data.get("confirm_public")))
+        confirm_public=bool(data.get("confirm_public")),
+        max_opens=data.get("max_opens"), clear_max_opens="max_opens" in data and data["max_opens"] is None)
     shares.edit(g.user, share, change)
     db.commit()
     return jsonify(share_json(share))
