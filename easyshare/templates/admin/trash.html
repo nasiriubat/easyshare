@@ -5,10 +5,10 @@
 <div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('info') }}<div>{{ t('trash.note') }}</div></div>
 <section class="panel p-0">
   {% if files %}
-  <div class="table-responsive"><table class="table align-middle mb-0">
+  <div class="table-responsive"><table class="table table-stack align-middle mb-0">
     <thead><tr><th scope="col">{{ t('field.name') }}</th><th scope="col">{{ t('files.type') }}</th><th scope="col">{{ t('trash.deleted') }}</th><th scope="col">{{ t('trash.removed_on') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
     <tbody>{% for f in files %}<tr>
-      <td class="fw-medium">{{ f.name }}{% if f.owner_id != current_user.id %}<div class="text-secondary small fw-normal">{{ f.owner.name }}</div>{% endif %}</td>
+      <td class="cell-name fw-medium">{{ f.name }}{% if f.owner_id != current_user.id %}<div class="text-secondary small fw-normal">{{ f.owner.name }}</div>{% endif %}</td>
       <td>{{ t('kind.' ~ f.kind) }}</td>
       <td class="text-nowrap text-secondary">{{ f.trashed_at|dt }}</td>
       <td class="text-nowrap text-secondary">{{ f.purge_after|dt }}</td>

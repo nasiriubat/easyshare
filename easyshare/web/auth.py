@@ -32,6 +32,10 @@ def _client() -> str:
     return request.remote_addr or "unknown"
 
 
+def _home(user: User) -> str:
+    return url_for("shared.index") if user.role == "guest" else url_for("admin.overview")
+
+
 @bp.route("/")
 def index():
     return redirect(url_for("files.index"))
@@ -40,10 +44,10 @@ def index():
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if g.user is not None:
-        return redirect(url_for("admin.overview"))
+        return redirect(_home(g.user))
     next_url = safe_next(request.values.get("next"))
     if request.method == "GET":
-        return render_template("auth/login.html", next_url=next_url, error=None, can_reset=mailer.available())
+        return render_template("auth/login.html", next_url=next_url, error=None, can_reset=mailer.available(), can_link=mailer.available())
 
     pepper = cfg().credential_pepper
     email = request.form.get("email", "")
@@ -63,7 +67,7 @@ def login():
         audit.record("auth.login", actor_type="anonymous", result="denied", reason_code="bad_credentials")
         db.commit()
         return render_template("auth/login.html", next_url=next_url, error=_translate("login.invalid"),
-                               can_reset=mailer.available()), 401
+                               can_reset=mailer.available(), can_link=mailer.available()), 401
 
     if g.session is not None:
         auth.revoke_session(g.session)
@@ -71,12 +75,76 @@ def login():
     token = auth.start_session(user, stage=stage)
     if stage == "full":
         audit.record("auth.login", actor_user_id=user.id)
-        target = next_url or url_for("admin.overview")
+        target = next_url or _home(user)
     else:
         target = url_for("auth.totp", next=next_url)
     db.commit()
     response = redirect(target)
     set_session_cookie(response, token)
+    return response
+
+
+@bp.route("/login/link", methods=["GET", "POST"])
+def link_request():
+    """Ask for a one-time sign-in link by email: the way in for people without a password.
+
+    A link is sent to a guest or publisher account, and to any address that something is
+    shared with (its guest account is made when the link is used). Owner and admin accounts
+    never get one. The page answers the same way in every case and sends in the background,
+    so neither its content nor its timing shows which addresses are known."""
+    if not mailer.available():
+        abort(404)
+    if g.user is not None:
+        return redirect(_home(g.user))
+    if request.method == "GET":
+        return render_template("auth/link.html", sent=False)
+
+    pepper = cfg().credential_pepper
+    email = request.form.get("email", "")
+    norm = auth.normalize_email(email)
+    limits = [(f"link-ip:{_client()}", 5, 900), (f"link-email:{norm}", 3, 3600)]
+    if any(ratelimit.blocked(pepper, key, limit, window) for key, limit, window in limits):
+        abort(429)
+    for key, _limit, window in limits:
+        ratelimit.hit(pepper, key, window)
+
+    token = users.issue_login_link(email)
+    if token is not None:
+        audit.record("auth.link_requested", actor_type="anonymous")
+        url = f"{cfg().app_url}{url_for('auth.link_use', token=token)}"
+        mailer.send(email.strip(), _translate("mail.link.subject", site=g.site_name),
+                    _translate("mail.link.body", url=url, site=g.site_name,
+                               minutes=int(users.LOGIN_LINK_TTL.total_seconds() // 60)))
+    else:
+        audit.record("auth.link_requested", actor_type="anonymous", result="denied", reason_code="not_eligible")
+    db.commit()
+    return render_template("auth/link.html", sent=True)
+
+
+@bp.route("/login/link/<token>", methods=["GET", "POST"])
+def link_use(token: str):
+    """Opening the emailed link shows a button; pressing it signs in. The extra step keeps
+    mail scanners that open every link from using it up, and it works exactly once."""
+    row = users.find_login_link(token)
+    if row is None:
+        return render_template("auth/link_invalid.html", can_link=mailer.available()), 410
+    if request.method == "GET":
+        return render_template("auth/link_confirm.html", email=row.email_display)
+
+    user = users.consume_login_link(token)
+    if user is None:
+        audit.record("auth.login", actor_type="anonymous", result="denied", reason_code="link_refused")
+        db.commit()
+        return render_template("auth/link_invalid.html", can_link=mailer.available()), 410
+    if g.session is not None:
+        auth.revoke_session(g.session)
+    stage = "totp_pending" if user.totp_enabled else "full"
+    session_token = auth.start_session(user, stage=stage, method="email_link")
+    if stage == "full":
+        audit.record("auth.login", actor_user_id=user.id, metadata={"method": "email_link"})
+    db.commit()
+    response = redirect(_home(user) if stage == "full" else url_for("auth.totp"))
+    set_session_cookie(response, session_token)
     return response
 
 

@@ -184,7 +184,7 @@ def bulk():
     ids = request.form.getlist("ids")[:200]
     action = request.form.get("action", "")
     back = _back(url_for("files.index"))
-    if not ids or action not in ("move", "tag", "trash"):
+    if not ids or action not in ("move", "copy", "tag", "trash"):
         flash(_t("bulk.nothing"), "danger")
         return redirect(back)
     folder = None
@@ -203,6 +203,8 @@ def bulk():
             with db.begin_nested():
                 if action == "move":
                     folders.move(g.user, cfg(), artifact, folder)  # never confirms public exposure in bulk
+                elif action == "copy":
+                    artifacts.copy(g.user, cfg(), artifact)
                 elif action == "tag":
                     if not new_tag:
                         raise ValidationError("tags.error.empty")

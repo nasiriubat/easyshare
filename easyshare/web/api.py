@@ -85,6 +85,8 @@ def _authenticate():
     ratelimit.hit(pepper, key, 60)
     from ..services import settings
 
+    if token.user.role == "guest":
+        return _error(403, "forbidden", "This account can only open what is shared with it")
     if settings.get("require_totp") and not token.user.totp_enabled:
         return _error(403, "two_factor_required", "This install requires two-factor sign-in. Set it up in the browser first.")
     g.user, g.api_token, g.scopes = token.user, token, tokens.scopes_of(token)
@@ -405,6 +407,15 @@ def trash_file(file_id: str):
     return jsonify(file_json(artifact))
 
 
+@bp.post("/files/<file_id>/copy")
+@idempotent("files.copy", "files:write")
+def copy_file(file_id: str):
+    need("files:write")
+    twin = artifacts.copy(g.user, cfg(), _file(file_id))
+    db.commit()
+    return jsonify({"file": file_json(twin), "version": version_json(twin.versions[0])}), 201
+
+
 @bp.post("/files/<file_id>/restore")
 def restore_file(file_id: str):
     need("files:write")
@@ -586,6 +597,32 @@ def revoke_share(share_id: str):
     return jsonify(share_json(share))
 
 
+@bp.post("/shares/<share_id>/restore")
+def restore_share(share_id: str):
+    """Make a revoked link work again, with the same address, PIN and people."""
+    need("shares:write")
+    share = _share(share_id)
+    if share.mode == "public":
+        need("shares:public")
+    confirm = bool(only(body(), {"confirm_public"}).get("confirm_public"))
+    shares.restore(g.user, cfg(), share, confirm_public=confirm)
+    db.commit()
+    return jsonify(share_json(share))
+
+
+@bp.get("/shared")
+def shared_with_me():
+    """What other people shared with the token's account. Only links that work right now."""
+    need("shares:read")
+    rows = shares.shared_with(g.user, cfg())
+    return jsonify(page([{
+        "name": (share.artifact or share.folder).name, "kind": "folder" if share.folder_id else share.artifact.kind,
+        "url": f"{cfg().app_url}/s/{share.slug}", "shared_by": share.creator.name, "shared_at": iso(recipient.created_at),
+        "expires_at": iso(share.expires_at), "viewing_mode": share.viewing_mode, "needs_pin": share.mode == "email_pin",
+        "opened": recipient.first_opened_at is not None,
+    } for share, recipient in rows]))
+
+
 @bp.post("/shares/<share_id>/rotate")
 def rotate_share(share_id: str):
     need("shares:write")
@@ -617,6 +654,7 @@ def add_recipients(share_id: str):
         raise ApiError(422, "invalid_recipients", "recipients must be a list")
     reveal = shares.add_recipients(g.user, cfg(), share, "\n".join(str(e) for e in entries))
     db.commit()
+    db.refresh(share)   # so the answer lists the people just added
     return jsonify({"recipients": [recipient_json(r) for r in share.recipients], "pins": pins_json(reveal)}), 201
 
 

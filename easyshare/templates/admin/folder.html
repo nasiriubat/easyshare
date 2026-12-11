@@ -50,10 +50,10 @@
 <section class="panel p-0" aria-labelledby="files-heading">
   <div class="panel-head"><h2 id="files-heading" class="panel-title mb-0">{{ t('folders.files') }}</h2></div>
   {% if files %}
-  <div class="table-responsive"><table class="table align-middle mb-0">
+  <div class="table-responsive"><table class="table table-stack align-middle mb-0">
     <thead><tr><th scope="col">{{ t('field.name') }}</th><th scope="col" class="hide-sm">{{ t('files.type') }}</th><th scope="col">{{ t('files.state') }}</th><th scope="col">{{ t('folders.listed') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
     <tbody>{% for f in files %}<tr>
-      <td><a class="file-link" href="{{ url_for('files.detail', artifact_id=f.id) }}">{{ icon(kind_icon(f.kind, 'file')) }}<span>{{ f.name }}</span></a></td>
+      <td class="cell-name"><a class="file-link" href="{{ url_for('files.detail', artifact_id=f.id) }}">{{ icon(kind_icon(f.kind, 'file')) }}<span>{{ f.name }}</span></a></td>
       <td class="hide-sm">{{ t('kind.' ~ f.kind) }}</td><td>{{ ui.publish_badge(f) }}</td>
       <td class="text-secondary">{{ t('folders.listed_yes') if f.current_version_id and not f.suspended_at else t('folders.listed_no') }}</td>
       <td class="actions">{{ ui.file_actions(f, favorite_ids) }}</td>

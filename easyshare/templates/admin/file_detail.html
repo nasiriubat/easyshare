@@ -193,6 +193,13 @@
       </form>
     </div>
     <div>
+      <div><div class="fw-medium">{{ t('files.copy') }}</div><div class="text-secondary small">{{ t('files.copy_help') }}</div></div>
+      <form method="post" action="{{ url_for('files.copy', artifact_id=artifact.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-outline-secondary text-nowrap">{{ icon('copy') }}{{ t('files.copy') }}</button>
+      </form>
+    </div>
+    <div>
       <div><div class="fw-medium">{{ t('files.restricted') }}{% if artifact.restricted_public %} <span class="badge badge-status badge-status-active">{{ t('users.on') }}</span>{% endif %}</div><div class="text-secondary small">{{ t('files.restricted_help') }}</div></div>
       <form method="post" action="{{ url_for('shares.exposure_action', artifact_id=artifact.id, action='unrestrict' if artifact.restricted_public else 'restrict') }}"{% if not artifact.restricted_public %} data-confirm="{{ t('files.confirm_restrict') }}"{% elif unrestrict_impact %} data-confirm="{{ t('files.confirm_unrestrict_public', links=unrestrict_impact|join(', ')) }}"{% endif %}>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

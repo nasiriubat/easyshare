@@ -83,7 +83,8 @@ def make_user(app, owner):
         with app.app_context():
             actor = db.merge(owner)
             user, token = users.create_user(actor, email, name or email.split("@")[0], role)
-            users.consume_account_token(token, PASSWORD)
+            if token is not None:   # a guest has no password
+                users.consume_account_token(token, PASSWORD)
             db.commit()
             return user
 

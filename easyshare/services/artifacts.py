@@ -133,6 +133,44 @@ def create(actor: User, name: str, ingested: Ingested, description: str = "") ->
     return artifact
 
 
+def copy(actor: User, cfg, artifact: Artifact) -> Artifact:
+    """Make a separate file from another one's current version: same folder, owner, tags
+    and description, its own history and no links. The copy is published when the source
+    is, except in a folder that a link already shares, where it waits as a draft so that
+    copying never shows anyone something new."""
+    from . import shares, uploads
+
+    if not can_access(actor, artifact):
+        raise PermissionDenied()
+    source = db.get(Version, artifact.current_version_id) if artifact.current_version_id else None
+    published = source is not None
+    source = source or (artifact.versions[0] if artifact.versions else None)
+    if artifact.trashed_at is not None or source is None:
+        raise ValidationError("files.error.version")
+    suffix = " (copy)"
+    key = uploads.copy_version_files(cfg, source.storage_key)
+    try:
+        twin = Artifact(owner_id=artifact.owner_id, folder_id=artifact.folder_id, name=artifact.name[:200 - len(suffix)] + suffix,
+                        description=artifact.description, kind=artifact.kind, restricted_public=artifact.restricted_public)
+        twin.tags = list(artifact.tags)
+        db.add(twin)
+        db.flush()
+        version = Version(artifact_id=twin.id, number=1, uploader_id=actor.id, original_name=source.original_name,
+                          mime=source.mime, size_bytes=source.size_bytes, sha256=source.sha256, storage_key=key,
+                          entry_path=source.entry_path, preview_state=source.preview_state,
+                          warnings_json=source.warnings_json)
+        db.add(version)
+        db.flush()
+        audit.record("artifact.copied", actor_user_id=actor.id, artifact_id=twin.id, version_id=version.id,
+                     metadata={"from": artifact.id})
+        if published and not (twin.folder_id and shares.live_folder_links(twin.folder_id, cfg)):
+            publish(actor, twin, version)
+    except BaseException:
+        uploads.remove_version_files(cfg, key)
+        raise
+    return twin
+
+
 def add_version(actor: User, artifact: Artifact, ingested: Ingested) -> Version:
     """A replacement is always a new private draft. Published bytes are never overwritten."""
     if not can_access(actor, artifact):

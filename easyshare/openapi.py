@@ -96,6 +96,11 @@ SCHEMAS = {
         "actor_type": {"type": "string"}, "file_id": {**_ID, "nullable": True}, "version_id": {**_ID, "nullable": True},
         "link_id": {**_ID, "nullable": True}, "recipient_id": {**_ID, "nullable": True},
         "session": {"type": "string", "nullable": True}}},
+    "SharedItem": {"type": "object", "properties": {
+        "name": {"type": "string"}, "kind": {"type": "string", "description": "A file kind, or `folder`."},
+        "url": {"type": "string", "format": "uri"}, "shared_by": {"type": "string"}, "shared_at": _TIME, "expires_at": _TIME,
+        "viewing_mode": {"type": "string", "enum": ["preview", "preview_download", "download"]},
+        "needs_pin": {"type": "boolean"}, "opened": {"type": "boolean"}}},
     "FileCreateHtml": {"type": "object", "required": ["name", "html"], "properties": {
         "name": {"type": "string", "example": "Quarterly report"}, "html": {"type": "string", "example": "<h1>Hello</h1>"},
         "description": {"type": "string"}}},
@@ -178,6 +183,11 @@ def build(server_url: str) -> dict:
                           description="All links to the file are revoked. Restoring it does not bring them back."),
         },
         "/files/{file_id}/restore": {"post": _op("Restore from trash", "files:write", _ref("File"), params=[FILE])},
+        "/files/{file_id}/copy": {"post": _op(
+            "Make a copy of a file", "files:write", {"type": "object", "properties": {
+                "file": _ref("File"), "version": _ref("Version")}}, status="201", params=[FILE],
+            description="The copy has the current version, the same folder, tags and description, and no links. It is "
+                        "published when the source is, except in a folder that a link already shares, where it is a draft.")},
         "/files/{file_id}/suspend": {"post": _op("Pause or resume all sharing of a file", "shares:write", _ref("File"),
                                                  params=[FILE], tag="Links", body=_json({"type": "object", "properties": {
                                                      "suspended": {"type": "boolean", "default": True}}}))},
@@ -216,6 +226,14 @@ def build(server_url: str) -> dict:
             description="Same target, settings and recipient list; a new address and new PINs. " + _PUBLIC_NOTE,
             body=_json({"type": "object", "properties": {"confirm_public": {"type": "boolean", "default": False}}}))},
         "/shares/{share_id}/revoke": {"post": _op("Revoke a link", "shares:write", _ref("Link"), params=[SHARE], tag="Links")},
+        "/shares/{share_id}/restore": {"post": _op(
+            "Restore a revoked link", "shares:write", _ref("Link"), params=[SHARE], tag="Links",
+            body=_json({"type": "object", "properties": {"confirm_public": {"type": "boolean"}}}),
+            description="The same address, PIN and people work again. A public link also needs `confirm_public` and "
+                        "the `shares:public` scope. A link whose file is in the trash cannot be restored.")},
+        "/shared": {"get": _op(
+            "List what is shared with you", "shares:read", _list("SharedItem"), paged=True, tag="Links",
+            description="Links that name your account's email address and work right now.")},
         "/shares/{share_id}/rotate": {"post": _op("Change the address or the shared PIN", "shares:write", _ref("LinkWithPins"),
                                                   params=[SHARE], tag="Links", body=_json({"type": "object", "required": ["what"],
                                                   "properties": {"what": {"type": "string", "enum": ["url", "pin"]}}}),

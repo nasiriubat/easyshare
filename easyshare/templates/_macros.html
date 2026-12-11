@@ -33,18 +33,13 @@
       {% endfor %}
     </form>
   </div>
-  <div class="dropdown">
-    <button class="btn btn-ghost" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ t('nav.theme') }}">
-      {{ icon('moon' if theme == 'dark' else 'sun' if theme == 'light' else 'monitor') }}
-    </button>
-    <form class="dropdown-menu dropdown-menu-end" method="post" action="{{ url_for('auth.set_theme') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="next" value="{{ next_path }}">
-      {% for value, name in (('system', 'monitor'), ('light', 'sun'), ('dark', 'moon')) %}
-        <button class="dropdown-item d-flex gap-2 align-items-center{% if value == theme %} active{% endif %}" name="theme" value="{{ value }}"{% if value == theme %} aria-current="true"{% endif %}>{{ icon(name) }}{{ t('theme.' ~ value) }}</button>
-      {% endfor %}
-    </form>
-  </div>
+  {# One button that flips between light and dark. Both are in the page; the stylesheet shows the one for the other theme. #}
+  <form class="theme-switch" method="post" action="{{ url_for('auth.set_theme') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next_path }}">
+    <button class="btn btn-ghost theme-to-dark" name="theme" value="dark" aria-label="{{ t('theme.dark') }}" title="{{ t('theme.dark') }}">{{ icon('moon') }}</button>
+    <button class="btn btn-ghost theme-to-light" name="theme" value="light" aria-label="{{ t('theme.light') }}" title="{{ t('theme.light') }}">{{ icon('sun') }}</button>
+  </form>
 {% endmacro %}
 
 {% macro role_badge(role) %}<span class="badge badge-soft">{{ t('role.' ~ role) }}</span>{% endmacro %}
@@ -89,7 +84,7 @@
 
 {% macro share_table(rows, show_target) %}
   {% set opens = link_opens(rows) %}
-  <div class="table-responsive"><table class="table align-middle mb-0">
+  <div class="table-responsive"><table class="table table-stack align-middle mb-0">
     <thead><tr>
       <th scope="col">{{ t('shares.label') }}</th>{% if show_target %}<th scope="col">{{ t('shares.target_column') }}</th>{% endif %}
       <th scope="col">{{ t('shares.who') }}</th><th scope="col">{{ t('field.status') }}</th>
@@ -101,8 +96,8 @@
       <tr>
         <td class="cell-name"><a class="file-link" href="{{ url_for('shares.detail', share_id=share.id) }}">{{ icon('link') }}<span>{{ share.label }}</span></a>
           <div class="row-note text-nowrap" title="{{ t('shares.opens_window') }}">{% if share.id in opens %}{{ t('shares.opened_summary', count=opens[share.id][0], when=opens[share.id][1]|day) }}{% else %}{{ t('shares.not_opened') }}{% endif %}{% if share.created_via != 'app' %} · {{ t('shares.made_with', via=t('shares.via.' ~ share.created_via)) }}{% endif %}</div></td>
-        {% if show_target %}<td{% if gone %} class="text-secondary"{% endif %}>{{ icon('folder' if share.folder_id else 'file') }} {{ (share.artifact or share.folder).name }}</td>{% endif %}
-        <td>{{ mode_badge(share.mode, share.pin_strategy) }}{% if share.mode != 'public' and share.recipients %}<div class="row-note ps-0">{{ t('shares.people_count', count=share.recipients|length) }}</div>{% endif %}</td>
+        {% if show_target %}<td class="cell-target{% if gone %} text-secondary{% endif %}">{{ icon('folder' if share.folder_id else 'file') }} {{ (share.artifact or share.folder).name }}</td>{% endif %}
+        <td>{{ mode_badge(share.mode, share.pin_strategy) }}{% if share.mode != 'public' and share.recipients %}<div class="row-note ps-0">{{ t('shares.person_one') if share.recipients|length == 1 else t('shares.people_count', count=share.recipients|length) }}</div>{% endif %}</td>
         <td>{% if gone %}<span class="badge badge-status badge-status-suspended">{{ t('shares.file_deleted') }}</span><div class="row-note ps-0 text-nowrap">{{ t('shares.file_deleted_note') }}</div>
           {% else %}{{ share_state(state) }}<div class="row-note ps-0 text-nowrap">{{ t('shares.until', when=share.expires_at|day) if share.expires_at else t('shares.no_expiry') }}</div>{% endif %}</td>
         <td class="actions">
