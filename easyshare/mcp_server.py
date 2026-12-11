@@ -138,7 +138,7 @@ def upload_html(client: Client, name: str, html: str, description: str = "") -> 
 
 
 def upload_artifact(client: Client, path: str, name: str = "", description: str = "", entry_path: str = "") -> dict:
-    """Upload a local file (HTML, ZIP website, PDF, DOCX or image) as a private draft."""
+    """Upload a local file (HTML, ZIP website, PDF, image, Word, Excel, PowerPoint, CSV, text or Markdown) as a private draft."""
     filename, content = client.read_local(path)
     fields = {k: v for k, v in (("name", name), ("description", description), ("entry_path", entry_path)) if v}
     return client.call("POST", "/files", upload=(filename, content, fields))
@@ -176,8 +176,9 @@ def publish_version(client: Client, artifact_id: str, version_id: str, confirm_p
 def create_share_link(client: Client, label: str, mode: str, artifact_id: str = "", folder_id: str = "",
                       pin_strategy: str = "", recipients: Optional[list[str]] = None, viewing_mode: str = "preview",
                       expires_at: str = "", never_expires: bool = False, version_policy: str = "fixed",
-                      watermark: bool = False, confirm_public: bool = False) -> dict:
-    """Create a link to a file or a folder. mode is explicit: pin, email, email_pin or public."""
+                      watermark: bool = False, confirm_public: bool = False, include_subfolders: bool = False) -> dict:
+    """Create a link to a file or a folder. mode is explicit: pin, email, email_pin or public.
+    A folder link lists the folder's own files; include_subfolders adds everything below it."""
     if bool(artifact_id) == bool(folder_id):
         raise EasyShareError(0, "bad_input", "Give exactly one of artifact_id or folder_id.")
     body: dict[str, Any] = {"label": label, "mode": mode, "viewing_mode": viewing_mode, "watermark": bool(watermark),
@@ -191,6 +192,7 @@ def create_share_link(client: Client, label: str, mode: str, artifact_id: str = 
     if artifact_id:
         body["version_policy"] = version_policy
         return client.call("POST", f"/files/{_seg(artifact_id)}/shares", body)
+    body["include_subfolders"] = bool(include_subfolders)
     return client.call("POST", f"/folders/{_seg(folder_id)}/shares", body)
 
 

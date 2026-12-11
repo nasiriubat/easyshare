@@ -202,7 +202,7 @@ def test_overview_is_an_action_centre_scoped_to_the_user(app, cfg, browser, owne
     page = browser.get("/admin/").get_data(as_text=True)
     assert "Needs your attention" in page and "Links ending within 7 days: 1" in page and "Files with a draft waiting to be published: 1" in page
     assert "Two-factor verification is off" in page and "Recent files" in page and 'class="recent-card"' in page
-    assert 'class="count-grid"' in page and "PDF and Word" in page and "This week" in page and "Popular" in page and "<svg class=\"chart\"" not in page and "style=" not in page
+    assert 'class="count-grid"' in page and "Documents" in page and "This week" in page and "Popular" in page and "<svg class=\"chart\"" not in page and "style=" not in page
     pub_page = Browser(app)
     pub_page.login("pub@example.com")
     quiet = pub_page.get("/admin/").get_data(as_text=True)

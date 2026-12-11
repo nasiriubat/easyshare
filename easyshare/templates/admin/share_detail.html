@@ -49,6 +49,7 @@
   <dl class="meta">
     <dt>{{ t('shares.target') }}</dt><dd>{{ icon('folder' if share.folder_id else kind_icon(target.kind, 'file')) }} {{ target.name }}{% if share.artifact_id %} · {{ t('version_policy.' ~ share.version_policy) }}{% if share.fixed_version %} (v{{ share.fixed_version.number }}){% endif %}{% endif %}</dd>
     <dt>{{ t('shares.who') }}</dt><dd>{{ t('mode.pin_individual') if share.mode == 'pin' and share.pin_strategy == 'individual' else t('mode.' ~ share.mode) }}{% if share.pin_strategy and share.mode != 'pin' %} · {{ t('pin.' ~ share.pin_strategy) }}{% endif %}</dd>
+    {% if share.folder_id %}<dt>{{ t('shares.subfolders') }}</dt><dd>{{ t('shares.subfolders_yes') if share.include_subfolders else t('shares.subfolders_no') }}</dd>{% endif %}
     <dt>{{ t('shares.viewing') }}</dt><dd>{{ t('viewing.' ~ share.viewing_mode) }}</dd>
     <dt>{{ t('shares.starts_on') }}</dt><dd>{{ share.starts_at|dt if share.starts_at else t('shares.immediately') }}</dd>
     <dt>{{ t('shares.expires') }}</dt><dd>{{ share.expires_at|dt if share.expires_at else t('expiry.never') }}</dd>

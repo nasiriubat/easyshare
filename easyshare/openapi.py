@@ -28,7 +28,7 @@ SCHEMAS = {
         "request_id": {"type": "string"}}}}},
     "File": {"type": "object", "properties": {
         "id": _ID, "name": {"type": "string"}, "description": {"type": "string"},
-        "kind": {"type": "string", "enum": ["html", "site", "pdf", "docx", "image"]},
+        "kind": {"type": "string", "enum": ["html", "site", "pdf", "docx", "image", "text", "office"]},
         "owner_id": _ID, "folder_id": {**_ID, "nullable": True}, "published": {"type": "boolean"},
         "current_version_id": {**_ID, "nullable": True},
         "exposure": {"type": "string", "enum": ["public", "protected", "private"],
@@ -51,7 +51,8 @@ SCHEMAS = {
         "viewing_mode": {"type": "string", "enum": ["preview", "preview_download", "download"]},
         "starts_at": _TIME, "expires_at": _TIME, "recipient_count": {"type": "integer"}, "created_at": _TIME,
         "created_via": {"type": "string", "enum": ["app", "api", "mcp"], "description": "Where the link was made."},
-        "watermark": {"type": "boolean"}, "notify_first": {"type": "boolean"}}},
+        "watermark": {"type": "boolean"}, "notify_first": {"type": "boolean"},
+        "include_subfolders": {"type": "boolean", "description": "Folder links only: also lists files in subfolders."}}},
     "LinkUpdate": {"type": "object", "description": "Send only what should change. Who can open a link is fixed at creation.",
                    "properties": {"label": {"type": "string"},
                                   "viewing_mode": {"type": "string", "enum": ["preview", "preview_download", "download"]},
@@ -75,7 +76,9 @@ SCHEMAS = {
         "slug": {"type": "string", "description": "Optional custom address. Not a secret."},
         "confirm_public": {"type": "boolean", "default": False},
         "watermark": {"type": "boolean", "default": False, "description": "Show the viewer's email or name across the content."},
-        "notify_first": {"type": "boolean", "default": False, "description": "Email the link's creator on each person's first open."}}},
+        "notify_first": {"type": "boolean", "default": False, "description": "Email the link's creator on each person's first open."},
+        "include_subfolders": {"type": "boolean", "default": False,
+                               "description": "Folder links only: also list the files in every subfolder. Cannot be changed later."}}},
     "Pins": {"type": "object", "description": "Shown once. PINs cannot be read back later; rotate to get new ones.",
              "properties": {"shared": {"type": "string", "nullable": True, "example": "48291735"},
                             "recipients": {"type": "array", "items": {"type": "object", "properties": {
@@ -105,7 +108,7 @@ SCHEMAS = {
         "name": {"type": "string", "example": "Quarterly report"}, "html": {"type": "string", "example": "<h1>Hello</h1>"},
         "description": {"type": "string"}}},
     "FileCreateUpload": {"type": "object", "required": ["file"], "properties": {
-        "file": {"type": "string", "format": "binary", "description": "HTML, ZIP website, PDF, DOCX or image."},
+        "file": {"type": "string", "format": "binary", "description": "HTML, ZIP website, PDF, image, Word, Excel, PowerPoint, CSV, text or Markdown."},
         "name": {"type": "string"}, "description": {"type": "string"},
         "entry_path": {"type": "string", "description": "Start page of a ZIP website without a top-level index.html."}}},
 }

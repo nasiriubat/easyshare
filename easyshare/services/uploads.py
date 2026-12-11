@@ -164,10 +164,20 @@ def _classify(result: Ingested, ext: str, original: Path, staging: Path, entry_p
             raise ValidationError("upload.error.mismatch")
         result.kind, result.mime = "pdf", "application/pdf"
     elif ext == ".docx":
-        _check_docx(original)
+        _check_ooxml(original, "word/document.xml")
         result.kind = "docx"
         result.mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         result.preview_state = "unsupported"
+    elif ext in OFFICE_TYPES:
+        # Excel and PowerPoint are never opened by the server or shown in a page: download only.
+        part, mime = OFFICE_TYPES[ext]
+        _check_ooxml(original, part)
+        result.kind, result.mime, result.preview_state = "office", mime, "unsupported"
+    elif ext in TEXT_TYPES:
+        _check_text(original)
+        result.kind, result.mime = "text", TEXT_TYPES[ext]
+        # Shown as escaped text by the content host; a very large file is download only.
+        result.preview_state = "ready" if result.size_bytes <= MAX_TEXT_PREVIEW else "unsupported"
     elif ext in IMAGE_TYPES:
         fmt, mime = IMAGE_TYPES[ext]
         _check_image(original, fmt)
@@ -191,12 +201,33 @@ def _check_image(path: Path, expected_format: str) -> None:
         raise ValidationError("upload.error.mismatch") from exc
 
 
-def _check_docx(path: Path) -> None:
+OFFICE_TYPES = {
+    ".xlsx": ("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ".pptx": ("ppt/presentation.xml", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+}
+TEXT_TYPES = {".csv": "text/csv", ".txt": "text/plain", ".md": "text/markdown"}
+MAX_TEXT_PREVIEW = 2 * 1024 * 1024
+
+
+def _check_text(path: Path) -> None:
+    """Text has no zero bytes and does not start like a known binary format."""
+    with open(path, "rb") as handle:
+        head = handle.read(8)
+        if head.startswith(BINARY_MAGIC):
+            raise ValidationError("upload.error.mismatch")
+        handle.seek(0)
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            if b"\x00" in chunk:
+                raise ValidationError("upload.error.mismatch")
+
+
+def _check_ooxml(path: Path, main_part: str) -> None:
+    """A Word, Excel or PowerPoint file: a ZIP with the part that names its type, no macros, sane size."""
     if not zipfile.is_zipfile(path):
         raise ValidationError("upload.error.mismatch")
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
-        if "word/document.xml" not in names or "[Content_Types].xml" not in names:
+        if main_part not in names or "[Content_Types].xml" not in names:
             raise ValidationError("upload.error.mismatch")
         if any(n.lower().endswith("vbaproject.bin") for n in names):
             raise ValidationError("upload.error.macros")

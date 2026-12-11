@@ -50,6 +50,7 @@ class ShareInput:
     notify_first: bool = False
     watermark: bool = False
     fixed_version_id: Optional[str] = None  # only used when duplicating a fixed-version link
+    include_subfolders: bool = False        # folder links only
 
 
 @dataclass
@@ -137,14 +138,59 @@ def state(share: Share, cfg: Config) -> str:
     return "active"
 
 
+def subfolder_ids(folder_id: str) -> list[str]:
+    """Every folder below this one. Folders nest only a few levels, and a seen-set stops a cycle."""
+    found, queue, seen = [], [folder_id], {folder_id}
+    while queue:
+        children = list(db.scalars(select(Folder.id).where(Folder.parent_id.in_(queue))))
+        queue = [c for c in children if c not in seen]
+        seen.update(queue)
+        found += queue
+    return found
+
+
+def folder_scope(share: Share) -> list[str]:
+    """The folders whose files a folder link lists: its own, plus all below it if the link says so."""
+    if not share.folder_id:
+        return []
+    return [share.folder_id] + (subfolder_ids(share.folder_id) if share.include_subfolders else [])
+
+
+def covering_links(folder_id: str) -> list[Share]:
+    """Folder links that list files placed in this folder: links to the folder itself, and
+    links to any folder above it that include subfolders. Every rule about what a move,
+    an upload or a publish would expose goes through this, so subfolders are never missed."""
+    rows = for_folder(folder_id)
+    current, steps = db.get(Folder, folder_id), 0
+    while current is not None and current.parent_id and steps < 32:
+        rows += [share for share in for_folder(current.parent_id) if share.include_subfolders]
+        current, steps = db.get(Folder, current.parent_id), steps + 1
+    return rows
+
+
+def folder_paths(share: Share, files: list[Artifact]) -> dict[str, str]:
+    """For a folder link's listing: where each file sits below the shared folder ("" = in it)."""
+    names: dict[str, str] = {share.folder_id: ""}
+
+    def path(folder_id: str) -> str:
+        if folder_id not in names:
+            folder = db.get(Folder, folder_id)
+            above = path(folder.parent_id) if folder is not None and folder.parent_id else ""
+            names[folder_id] = (above + "/" if above else "") + (folder.name if folder is not None else "")
+        return names[folder_id]
+
+    return {artifact.id: path(artifact.folder_id) for artifact in files}
+
+
 def folder_files(share: Share) -> list[Artifact]:
-    """Files a folder link lists: direct children, published, not trashed or suspended."""
+    """Files a folder link lists: in the folder (and below it, if the link includes
+    subfolders), published, not trashed or suspended."""
     if not share.folder_id:
         return []
     stmt = (
         select(Artifact)
         .where(
-            Artifact.folder_id == share.folder_id,
+            Artifact.folder_id.in_(folder_scope(share)),
             Artifact.owner_id == share.folder.owner_id,
             Artifact.trashed_at.is_(None),
             Artifact.suspended_at.is_(None),
@@ -183,7 +229,7 @@ def links_reaching(artifact: Artifact) -> list[Share]:
     stmt = select(Share).where(Share.artifact_id == artifact.id)
     rows = list(db.scalars(stmt))
     if artifact.folder_id:
-        for share in db.scalars(select(Share).where(Share.folder_id == artifact.folder_id)):
+        for share in covering_links(artifact.folder_id):
             if any(a.id == artifact.id for a in folder_files(share)):
                 rows.append(share)
     return rows
@@ -227,11 +273,11 @@ def publish_public_impact(artifact: Artifact, cfg: Config) -> list[Share]:
 
 
 def public_folder_links(folder_id: str, cfg: Config) -> list[Share]:
-    return [s for s in for_folder(folder_id) if s.mode == "public" and state(s, cfg) in ("active", "scheduled", "blocked")]
+    return [s for s in covering_links(folder_id) if s.mode == "public" and state(s, cfg) in ("active", "scheduled", "blocked")]
 
 
 def live_folder_links(folder_id: str, cfg: Config) -> list[Share]:
-    return [s for s in for_folder(folder_id) if state(s, cfg) in ("active", "scheduled")]
+    return [s for s in covering_links(folder_id) if state(s, cfg) in ("active", "scheduled")]
 
 
 # --- Create and change ------------------------------------------------------------
@@ -342,9 +388,13 @@ def create(actor: User, cfg: Config, data: ShareInput, artifact: Optional[Artifa
     if data.starts_at is not None and expires_at is not None and data.starts_at >= expires_at:
         raise ValidationError("shares.error.start_after_expiry")
 
+    if artifact is not None:
+        _require_viewable(db.get(Version, fixed_version_id or artifact.current_version_id), data.viewing_mode)
+
     share = Share(
         artifact_id=artifact.id if artifact else None,
         folder_id=folder.id if folder else None,
+        include_subfolders=bool(data.include_subfolders) and folder is not None,
         creator_id=actor.id,
         label=label,
         slug=_validate_slug(data.slug) if data.slug.strip() else _random_slug(),
@@ -392,6 +442,12 @@ class ShareUpdate:
     confirm_public: bool = False
 
 
+def _require_viewable(version: Optional[Version], viewing_mode: str) -> None:
+    """A view-only link to a file that cannot be shown in the browser would open onto nothing."""
+    if viewing_mode == "preview" and version is not None and version.preview_state == "unsupported":
+        raise ValidationError("shares.error.no_preview")
+
+
 def watermark_on(share: Share) -> bool:
     import json
 
@@ -415,6 +471,8 @@ def edit(actor: User, share: Share, data: ShareUpdate) -> None:
     if data.viewing_mode is not None:
         if data.viewing_mode not in ("preview", "preview_download", "download"):
             raise ValidationError("shares.error.viewing")
+        if share.artifact_id:
+            _require_viewable(resolve_version(share), data.viewing_mode)
         share.viewing_mode = data.viewing_mode
     now = clock.now()
     longer = data.never_expires and share.expires_at is not None or (
@@ -457,7 +515,8 @@ def duplicate(actor: User, cfg: Config, share: Share, confirm_public: bool = Fal
         expires_at=clock.now() + lifetime if lifetime else None, never_expires=lifetime is None,
         version_policy=share.version_policy, confirm_public=confirm_public,
         notify_first=share.notify_first, watermark=watermark_on(share),
-        fixed_version_id=share.fixed_version_id)  # the copy serves the same version, not a newer one
+        fixed_version_id=share.fixed_version_id,  # the copy serves the same version, not a newer one
+        include_subfolders=share.include_subfolders)
     return create(actor, cfg, data, artifact=share.artifact if share.artifact_id else None,
                   folder=share.folder if share.folder_id else None, via=via)
 

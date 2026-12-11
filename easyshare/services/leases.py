@@ -48,6 +48,9 @@ def frame_path(artifact: Artifact, version: Version, theme: Optional[str] = None
         # Our own page that fits the picture to the frame. An SVG shown this way is an
         # image, so scripts inside it never run.
         return "__image" + (f"?theme={theme}" if theme in ("light", "dark") else "")
+    if artifact.kind == "text":
+        # Our own page with the text escaped into it; nothing in the file is ever treated as markup.
+        return "__text" + (f"?theme={theme}" if theme in ("light", "dark") else "")
     return "__viewer" if artifact.kind in ("pdf", "docx") else "file"
 
 

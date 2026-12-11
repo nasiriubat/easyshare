@@ -729,7 +729,13 @@ def test_unpreviewable_file_does_not_fall_back_to_download(app, cfg, browser, ow
         artifact = db.get(Artifact, aid)
         artifacts.publish(db.merge(owner), artifact, artifact.versions[0])
         db.commit()
-    _sid, slug, reveal = make_share(app, cfg, aid, viewing_mode="preview")
+    with pytest.raises(ValidationError):
+        make_share(app, cfg, aid, viewing_mode="preview")   # a view-only link would open onto nothing
+    # A link made before that rule, or one whose file later got a version that cannot be shown:
+    sid, slug, reveal = make_share(app, cfg, aid, viewing_mode="preview_download")
+    with app.app_context():
+        db.get(Share, sid).viewing_mode = "preview"
+        db.commit()
     visitor = Browser(app)
     enter_pin(visitor, slug, reveal.shared_pin)
     html = open_link(visitor, slug).get_data(as_text=True)

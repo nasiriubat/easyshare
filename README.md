@@ -26,12 +26,13 @@ gives them the same convenience with a real gate in front.
 
 ## What it does
 
-- **Upload** single HTML files, ZIP websites, PDFs, images and Word documents, or paste
-  HTML. Everything starts private: nobody else can open a file until you create a link.
+- **Upload** single HTML files, ZIP websites, PDFs, images, Word, Excel and PowerPoint
+  files, CSV, text and Markdown, or paste HTML. Everything starts private: nobody else can open a file until you create a link.
 - **Share** with four kinds of link: anyone with a PIN, specific people (a code sent to
   their email), specific people plus a PIN, or anyone with the link. One file can have
   many links, each with its own expiry, start time and view/download rule.
-- **Share a folder** with one link that lists every published file in it.
+- **Share a folder** with one link that lists every published file in it, with its
+  subfolders if you choose, and a "Download all" button when downloading is allowed.
 - **Shared with me**: a person a link names can sign in with a link sent to their email,
   with no password, and see everything shared with their address on one page. Such a
   guest account can do nothing else; an admin can later let it upload and share.
@@ -39,7 +40,7 @@ gives them the same convenience with a real gate in front.
   effect on the next request, including for pages already open.
 - **Invite and follow up**: email the link to the people on the list, and get a note the
   first time each of them opens it.
-- **Viewer**: HTML, images, PDF and Word documents in the browser, with an optional
+- **Viewer**: HTML, images, PDF, CSV, text and Word documents in the browser, with an optional
   watermark naming the viewer, focus mode and full screen.
 - **Versions**: the first upload of a file is published at once, a replacement is a draft until you publish it; roll back at any time.
   Links can stay on one version or follow the latest.
@@ -193,7 +194,7 @@ below before you rely on it.
 
 What has been verified, and how:
 
-- **Automated tests** (279) cover authorization, the recipient gate, guest accounts,
+- **Automated tests** (298) cover authorization, the recipient gate, guest accounts,
   uploads, isolation headers, the API (36 operations), the MCP server (23 tools) and every
   security fix. They run on each push.
 - **End-to-end walkthrough** in a real browser, as an administrator, a publisher and a

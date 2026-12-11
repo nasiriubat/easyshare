@@ -176,7 +176,8 @@ class RateLimit(Base):
     expires_at: Mapped[datetime] = mapped_column()
 
 
-ARTIFACT_KINDS = ("html", "site", "pdf", "docx", "image")
+# "text" is CSV, plain text and Markdown (shown as escaped text); "office" is Excel and PowerPoint (download only).
+ARTIFACT_KINDS = ("html", "site", "pdf", "docx", "image", "text", "office")
 
 
 class Folder(Timestamps, Base):
@@ -318,6 +319,9 @@ class Share(Timestamps, Base):
     # Bumped whenever credentials or the URL change; older viewer sessions stop working.
     generation: Mapped[int] = mapped_column(Integer, default=1)
     notify_first: Mapped[bool] = mapped_column(default=False)
+    # A folder link lists the folder's own files; with this it also lists everything in its subfolders.
+    # Chosen when the link is made and never changed, so a sent link cannot quietly start showing more.
+    include_subfolders: Mapped[bool] = mapped_column(default=False, server_default="0")
     # Where the link was made: in the web app, by a REST API call, or by an agent through MCP.
     created_via: Mapped[str] = mapped_column(String(8), default="app", server_default="app")
     public_confirmed_at: Mapped[Optional[datetime]] = mapped_column()

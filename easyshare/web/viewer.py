@@ -5,6 +5,9 @@ visitor is authorized, and every "not available" reason looks the same from outs
 """
 from __future__ import annotations
 
+import tempfile
+import zipfile
+from pathlib import PurePosixPath
 from typing import Optional
 
 from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, send_file, url_for
@@ -140,12 +143,81 @@ def folder_file(slug: str, artifact_id: str):
     return _view(share, session, artifact_id)
 
 
+def folder_listing(share: Share, files: list) -> dict:
+    """Template values for a folder link's page: files ordered by subfolder, then name."""
+    paths = shares.folder_paths(share, files)
+    ordered = sorted(files, key=lambda a: (paths[a.id].lower(), a.name.lower()))
+    return {"files": ordered, "paths": paths,
+            "can_download_all": share.viewing_mode in ("preview_download", "download") and bool(files)}
+
+
+DOWNLOAD_ALL_MAX_BYTES = 2 * 1024 * 1024 * 1024
+
+
+def _archive_name(taken: set, folder: str, filename: str) -> str:
+    """A safe, unique path inside the ZIP: cleaned names only, never a path of the uploader's."""
+    parts = [uploads.clean_name(part).replace("/", "_") for part in folder.split("/") if part]
+    stem, suffix = PurePosixPath(uploads.clean_name(filename)).stem, PurePosixPath(uploads.clean_name(filename)).suffix
+    for number in range(1, 10000):
+        name = "/".join(parts + [f"{stem}{'' if number == 1 else f' ({number})'}{suffix}"])
+        if name.lower() not in taken:
+            taken.add(name.lower())
+            return name
+    raise RuntimeError("could not name an archive member")
+
+
+@bp.route("/<slug>/download-all")
+def download_all(slug: str):
+    """Every file of a folder link as one ZIP. Same rule as a single download: the link
+    must allow downloading, and each file is the version the link serves right now."""
+    share = _load(slug)
+    if share is None or not share.folder_id:
+        return _unavailable()
+    session = _session(share)
+    if session is None or session.auth_stage != "full":
+        return redirect(url_for("viewer.landing", slug=slug))
+    if share.viewing_mode not in ("preview_download", "download"):
+        _event("share.download", share, session, result="denied", reason_code="preview_only")
+        db.commit()
+        abort(403)
+    key = f"zip:{session.id}"
+    if ratelimit.blocked(cfg().credential_pepper, key, 10, 600):
+        abort(429)
+    ratelimit.hit(cfg().credential_pepper, key, 600)
+
+    files = shares.folder_files(share)
+    paths = shares.folder_paths(share, files)
+    served = [(a, shares.servable(share, a.id)) for a in files]
+    served = [(a, pair[1]) for a, pair in served if pair is not None]
+    if not served:
+        return _unavailable()
+    if sum(version.size_bytes for _a, version in served) > DOWNLOAD_ALL_MAX_BYTES:
+        abort(413)
+    staging = cfg().data_dir / "staging"
+    staging.mkdir(parents=True, exist_ok=True, mode=0o700)
+    spool = tempfile.TemporaryFile(dir=staging)   # unnamed: gone as soon as the response is sent
+    taken: set = set()
+    # Stored, not compressed: most shared files are compressed already, and it keeps the server light.
+    with zipfile.ZipFile(spool, "w", zipfile.ZIP_STORED, allowZip64=True) as archive:
+        for artifact, version in served:
+            archive.write(uploads.version_dir(cfg(), version.storage_key) / "original",
+                          _archive_name(taken, paths[artifact.id], version.original_name))
+    spool.seek(0)
+    _event("share.download_all", share, session, metadata={"files": len(served)})
+    db.commit()
+    response = send_file(spool, mimetype="application/zip", as_attachment=True,
+                         download_name=uploads.clean_name(share.folder.name) + ".zip")
+    response.headers["Content-Security-Policy"] = "sandbox"
+    return response
+
+
 def _folder_index(share: Share, session: Session):
     files = shares.folder_files(share)
     sizes = {a.id: served[1].size_bytes for a in files if (served := shares.servable(share, a.id))}
     _event("share.folder_opened", share, session)
     db.commit()
-    return render_template("gate/folder.html", share=share, folder=share.folder, files=files, sizes=sizes)
+    return render_template("gate/folder.html", share=share, folder=share.folder, sizes=sizes,
+                           **folder_listing(share, files))
 
 
 def _view(share: Share, session: Session, artifact_id: Optional[str]):
