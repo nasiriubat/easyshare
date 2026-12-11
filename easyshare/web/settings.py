@@ -5,6 +5,7 @@ import json
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, send_file, url_for
 
+from .. import timezones
 from ..db import db
 from ..i18n import DEFAULT_LOCALE, valid_code
 from ..services import PermissionDenied, ValidationError, audit, mail, maintenance, settings
@@ -49,20 +50,53 @@ def logo():
     return response
 
 
-# --- Settings (owner only) -------------------------------------------------------------------
+@branding.route("/manifest.webmanifest")
+def manifest():
+    """Lets a phone put the site on its home screen under the site's own name and colour.
+    There is no service worker: nothing, and above all no signed-in page, is kept offline."""
+    accent = settings.get("accent") or "#0f766e"
+    name = settings.get("site_name")
+    body = {
+        "name": name, "short_name": name[:12], "start_url": "/admin/", "scope": "/", "display": "standalone",
+        "background_color": "#f5f6f7", "theme_color": accent,
+        "icons": [{"src": url_for("static", filename=f"icons/app-{size}.png"), "sizes": f"{size}x{size}",
+                   "type": "image/png", "purpose": purpose}
+                  for size, purpose in ((192, "any"), (512, "any"), (512, "maskable"))],
+    }
+    response = Response(json.dumps(body, ensure_ascii=False), mimetype="application/manifest+json")
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+# --- Settings (owner; admins see the parts they may use) ----------------------------------------
+
+TABS = ("branding", "sharing", "email", "integrations", "system")
+
+
+def _back(tab: str) -> str:
+    return url_for("settings.page") + "#" + tab
+
 
 @bp.route("/settings")
-@roles_required("owner")
+@roles_required("owner", "admin")
 def page(new_webhook_secret: str = ""):
+    """Tabs: Branding, Sharing and sign-in, Email, Integrations, System. An admin who is not the
+    owner sees only System, which leads to Languages and the error log."""
+    from ..services import errors
+
+    if g.user.role != "owner":
+        return render_template("admin/settings.html", limited=True, error_total=errors.count(), tab="system")
     conf = cfg()
     return render_template(
-        "admin/settings.html", values=settings.get_all(), new_webhook_secret=new_webhook_secret, env_public=current_app.config["ES"].allow_public, mail=conf,
-        mail_env=settings.mail_from_env(current_app.config["ES"]),
+        "admin/settings.html", limited=False, values=settings.get_all(), new_webhook_secret=new_webhook_secret,
+        env_public=current_app.config["ES"].allow_public, mail=conf,
+        mail_env=settings.mail_from_env(current_app.config["ES"]), error_total=errors.count(),
         checks=maintenance.diagnostics(conf), version=current_app.config.get("ES_VERSION", ""),
+        tab="integrations" if new_webhook_secret else "branding", zones=timezones.COMMON,
     )
 
 
-def _save(changes: dict, message: str):
+def _save(changes: dict, message: str, tab: str = "branding"):
     try:
         settings.update(g.user, changes)
         db.commit()
@@ -70,7 +104,32 @@ def _save(changes: dict, message: str):
     except ValidationError as exc:
         db.rollback()
         flash(_t(exc.key, **exc.params), "danger")
-    return redirect(url_for("settings.page"))
+    return redirect(_back(tab))
+
+
+@bp.route("/settings/branding", methods=["POST"])
+@roles_required("owner")
+def save_branding():
+    """The Branding tab in one save: name, colour, footer and, if chosen, a new or no logo.
+    Nothing is kept when any part is refused."""
+    form = request.form
+    try:
+        changes = {"site_name": form.get("site_name", ""), "accent": form.get("accent_text", "") or "",
+                   "footer": form.get("footer", "")}
+        if "timezone" in form:
+            changes["timezone"] = form.get("timezone", "")
+        settings.update(g.user, changes)
+        item = request.files.get("logo")
+        if form.get("remove_logo") == "1":
+            settings.remove_logo(g.user, cfg())
+        elif item is not None and item.filename:
+            settings.set_logo(g.user, cfg(), item.read(settings.LOGO_MAX_BYTES + 1))
+        db.commit()
+        flash(_t("settings.saved"), "success")
+    except ValidationError as exc:
+        db.rollback()
+        flash(_t(exc.key, **exc.params), "danger")
+    return redirect(_back("branding"))
 
 
 @bp.route("/settings/general", methods=["POST"])
@@ -88,7 +147,7 @@ def save_sharing():
     return _save({"allow_public": form.get("allow_public") == "1", "require_totp": form.get("require_totp") == "1",
                   "link_signin": form.get("link_signin") == "1",
                   "default_expiry": form.get("default_expiry", "30")},
-                 "settings.saved")
+                 "settings.saved", "sharing")
 
 
 @bp.route("/settings/webhook", methods=["POST"])
@@ -104,10 +163,10 @@ def save_webhook():
     except ValidationError as exc:
         db.rollback()
         flash(_t(exc.key, **exc.params), "danger")
-        return redirect(url_for("settings.page") + "#webhook")
+        return redirect(_back("integrations"))
     if secret is None:
         flash(_t("settings.saved"), "success")
-        return redirect(url_for("settings.page") + "#webhook")
+        return redirect(_back("integrations"))
     # The secret is shown on this one response and never again; it is not put in a redirect or a cookie.
     g.pop("settings", None)
     return page(new_webhook_secret=secret)
@@ -127,7 +186,7 @@ def save_logo():
     except ValidationError as exc:
         db.rollback()
         flash(_t(exc.key, **exc.params), "danger")
-    return redirect(url_for("settings.page"))
+    return redirect(_back("branding"))
 
 
 @bp.route("/settings/email", methods=["POST"])
@@ -140,7 +199,7 @@ def save_email():
     except ValidationError as exc:
         db.rollback()
         flash(_t(exc.key, **exc.params), "danger")
-    return redirect(url_for("settings.page"))
+    return redirect(_back("email"))
 
 
 @bp.route("/settings/test-email", methods=["POST"])
@@ -161,7 +220,7 @@ def test_email():
         audit.record("settings.test_email", result="error", reason_code=type(exc).__name__)
         flash(_t("settings.test_failed", reason=str(exc) if isinstance(exc, mail.MailError) else type(exc).__name__), "danger")
     db.commit()
-    return redirect(url_for("settings.page"))
+    return redirect(_back("email"))
 
 
 # --- Languages (owner and admins) ---------------------------------------------------------------

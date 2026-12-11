@@ -25,18 +25,19 @@
 </form>
 <section class="panel p-0">
   {% if events %}
-  <div class="table-responsive"><table class="table align-middle mb-0">
+  <div class="table-responsive" tabindex="0" role="group" aria-label="{{ t('nav.activity') }}"><table class="table align-middle mb-0">
     <thead><tr><th scope="col">{{ t('activity.time') }}</th><th scope="col">{{ t('activity.event') }}</th><th scope="col">{{ t('activity.who') }}</th><th scope="col">{{ t('activity.file') }}</th><th scope="col">{{ t('activity.link') }}</th><th scope="col">{{ t('activity.result') }}</th></tr></thead>
     <tbody>{% for e in events %}{% set person = who(e) %}<tr>
-      <td class="text-nowrap text-secondary">{{ e.occurred_at|dt }}</td>
+      <td class="text-nowrap text-secondary">{{ ui.when(e.occurred_at) }}</td>
       <td title="{{ e.event_type }}">{{ event_label(e.event_type) }}{% if e.reason_code %}<div class="text-secondary small" title="{{ e.reason_code }}">{{ reason_label(e.reason_code) }}</div>{% endif %}</td>
-      <td>{{ person[0] or '—' }} {% if person[1] in ('verified', 'unverified', 'anonymous') %}<span class="badge badge-soft">{{ t('activity.identity.' ~ person[1]) }}</span>{% endif %}</td>
+      <td>{{ person[0] or '—' }} {% if person[1] in ('verified', 'unverified', 'anonymous') %}<span class="text-secondary small">· {{ t('activity.identity.' ~ person[1]) }}</span>{% endif %}</td>
       <td>{{ names.files.get(e.artifact_id, '—') }}</td>
       <td>{{ names.links.get(e.share_id, '—') }}</td>
-      <td>{% if e.result == 'ok' %}<span class="badge badge-status badge-status-active">{{ t('activity.ok') }}</span>{% else %}<span class="badge badge-status badge-status-suspended" title="{{ reason_label(e.reason_code) if e.reason_code else '' }}">{{ t('activity.' ~ e.result) }}</span>{% endif %}</td>
+      <td>{% if e.result == 'ok' %}<span class="state-quiet">{{ t('activity.ok') }}</span>{% else %}<span class="badge badge-status badge-status-suspended" title="{{ reason_label(e.reason_code) if e.reason_code else '' }}">{{ t('activity.' ~ e.result) }}</span>{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="empty">{{ t('activity.none') }}</p>{% endif %}
+  {% elif query %}{{ ui.empty_state(t('activity.none'), t('activity.clear_filters'), url_for('manage.activity'), 'activity') }}
+  {% else %}{{ ui.empty_state(t('activity.none_yet'), t('shares.pick_file'), url_for('files.index'), 'link') }}{% endif %}
 </section>
 <nav class="form-actions" aria-label="{{ t('activity.pages') }}">
   {% if page_no > 1 %}<a class="btn btn-outline-secondary" href="{{ url_for('manage.activity', page=page_no - 1, **query) }}">{{ t('activity.newer') }}</a>{% endif %}

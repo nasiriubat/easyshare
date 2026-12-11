@@ -1,6 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('shares.create') }}{% endblock %}
 {% block content %}
+<div class="form-narrow">
 {{ ui.crumbs(crumb_trail(folder=target, last=t('shares.create')) if is_folder else crumb_trail(artifact=target, last=t('shares.create'))) }}
 <div class="page-head"><h1>{{ t('shares.create_for', name=target.name) }}</h1></div>
 {% if my_presets %}
@@ -9,9 +10,10 @@
   {% for preset in my_presets %}<a class="chip{% if chosen_preset and chosen_preset.id == preset.id %} active{% endif %}" href="{{ request.path }}?preset={{ preset.id }}">{{ preset.name }}</a>{% endfor %}
 </nav>
 {% endif %}
+{% set by_email = form.mode in ('email', 'email_pin') %}
 <section class="panel">
   {{ ui.error_summary(error) }}
-  <form method="post" novalidate data-mode-form>
+  <form method="post" novalidate data-mode-form data-expiry-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="mb-4">
       <label class="form-label" for="label">{{ t('shares.label') }}</label>
@@ -19,16 +21,32 @@
       <div class="form-text" id="label-help">{{ t('shares.label_help') }}</div>
     </div>
 
-    <fieldset class="mb-4">
+    <fieldset class="mb-4" aria-describedby="ways-in">
       <legend class="form-label">{{ t('shares.who') }}</legend>
-      <div class="choice-list">
-        {% for value, name in (('pin', 'key-round'), ('email', 'mail'), ('email_pin', 'shield'), ('public', 'globe')) %}
-          {% set off = (value in ('email', 'email_pin') and not mail_enabled) or (value == 'public' and not public_allowed) %}
+      <details class="ways-in mb-2" id="ways-in">
+        <summary>{{ t('ways.title') }}</summary>
+        <ul class="ways-list">
+          <li><strong>{{ t('ways.pin') }}</strong> {{ t('ways.pin_help') }}</li>
+          <li><strong>{{ t('ways.code') }}</strong> {{ t('ways.code_help') }}</li>
+          <li><strong>{{ t('ways.signin') }}</strong> {{ t('ways.signin_help') }}</li>
+        </ul>
+      </details>
+      <div class="choice-list choice-list-stack">
+        {% for value, name in (('pin', 'key-round'), ('email', 'mail'), ('public', 'globe')) %}
+          {% set off = (value == 'email' and not mail_enabled) or (value == 'public' and not public_allowed) %}
+          {% set on = (form.mode == value or (value == 'email' and form.mode == 'email_pin')) and not off %}
           <label class="choice{% if off %} disabled{% endif %}">
-            <input type="radio" name="mode" value="{{ value }}"{% if form.mode == value and not off %} checked{% endif %}{% if off %} disabled{% endif %}>
+            <input type="radio" name="mode" value="{{ value }}"{% if on %} checked{% endif %}{% if off %} disabled{% endif %}>
             {{ icon(name) }}
             <span><span class="fw-medium">{{ t('mode.' ~ value) }}</span><span class="choice-help">{{ t('mode.' ~ value ~ '.help') }}{% if off %} <strong>{{ t('mode.off.public' if value == 'public' else 'mode.off.mail') }}</strong>{% endif %}</span></span>
           </label>
+          {% if value == 'email' and mail_enabled %}
+          <div class="choice-sub form-check" data-show-for="email email_pin">
+            <input class="form-check-input" type="checkbox" id="also_pin" name="also_pin" value="1"{% if form.mode == 'email_pin' %} checked{% endif %} aria-describedby="also-pin-help">
+            <label class="form-check-label" for="also_pin">{{ t('shares.also_pin') }}</label>
+            <div class="form-text mt-0" id="also-pin-help">{{ t('shares.also_pin_help') }}</div>
+          </div>
+          {% endif %}
         {% endfor %}
       </div>
     </fieldset>
@@ -43,20 +61,10 @@
       </div></div>
     </div>
 
-    <fieldset class="mb-4" data-show-for="pin email_pin">
-      <legend class="form-label">{{ t('shares.pin_type') }}</legend>
-      {% for value in ('shared', 'individual') %}
-        <div class="form-check">
-          <input class="form-check-input" type="radio" name="pin_strategy" id="pin_{{ value }}" value="{{ value }}"{% if form.pin_strategy == value %} checked{% endif %}>
-          <label class="form-check-label" for="pin_{{ value }}">{{ t('pin.' ~ value) }} <span class="text-secondary">— {{ t('pin.' ~ value ~ '.help') }}</span></label>
-        </div>
-      {% endfor %}
-    </fieldset>
-
     <div class="mb-4" data-show-for="pin email email_pin">
       <label class="form-label" for="recipients">{{ t('shares.recipients') }}</label>
       <textarea class="form-control" id="recipients" name="recipients" rows="4" aria-describedby="recipients-help" placeholder="anna@example.com&#10;ben@example.com"
-                data-recipients data-t-add="{{ t('shares.add_person') }}" data-t-remove="{{ t('shares.remove_person') }}" data-placeholder="name@example.com">{{ form.recipients }}</textarea>
+                data-recipients data-t-add="{{ t('shares.add_person') }}" data-t-remove="{{ t('shares.remove_person') }}" data-t-remove-short="{{ t('shares.remove_short') }}" data-placeholder="name@example.com">{{ form.recipients }}</textarea>
       <div class="form-text" id="recipients-help">{{ t('shares.recipients_help') }}</div>
     </div>
 
@@ -81,24 +89,50 @@
       </div>
       <div class="col-sm-6">
         <label class="form-label" for="expiry">{{ t('shares.expires') }}</label>
-        <select class="form-select" id="expiry" name="expiry">
+        <select class="form-select" id="expiry" name="expiry" data-expiry-select>
           {% for value in ('1', '7', '30', '90', 'custom', 'never') %}<option value="{{ value }}"{% if form.expiry == value %} selected{% endif %}>{{ t('expiry.' ~ value) }}</option>{% endfor %}
         </select>
+        <div class="expiry-date" data-expiry-date>
+          <label class="form-label small mt-2 mb-1" for="expires_on">{{ t('shares.expires_on') }}</label>
+          <input class="form-control" type="date" id="expires_on" name="expires_on" value="{{ form.expires_on }}" aria-describedby="expires-help">
+          <div class="form-text" id="expires-help">{{ t('shares.expires_on_help') }} {{ t('shares.time_zone_note', zone=zone_name()) }}</div>
+        </div>
       </div>
     </div>
 
-    <details class="advanced mb-4"{% if form.slug or form.starts_on or form.max_opens or form.expiry == 'custom' or form.version_policy == 'latest' %} open{% endif %}>
+    {% if is_folder %}
+    <div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('folder') }}<div>{{ t('shares.folder_note') }}</div></div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="include_subfolders" name="include_subfolders" value="1"{% if form.include_subfolders %} checked{% endif %}>
+      <label class="form-check-label" for="include_subfolders">{{ t('shares.include_subfolders') }} <span class="text-secondary">— {{ t('shares.include_subfolders_help') }}</span></label>
+    </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="allow_upload" name="allow_upload" value="1"{% if form.allow_upload %} checked{% endif %}>
+      <label class="form-check-label" for="allow_upload">{{ t('shares.allow_upload') }} <span class="text-secondary">— {{ t('shares.allow_upload_help') }}</span></label>
+    </div>
+    {% endif %}
+
+    <details class="advanced mb-4"{% if form.slug or form.starts_on or form.max_opens or form.version_policy == 'latest' or form.pin_strategy == 'individual' %} open{% endif %}>
       <summary>{{ t('shares.advanced') }}</summary>
       <div class="row g-3 mt-1">
-        <div class="col-sm-6">
-          <label class="form-label" for="expires_on">{{ t('shares.expires_on') }}</label>
-          <input class="form-control" type="date" id="expires_on" name="expires_on" value="{{ form.expires_on }}" aria-describedby="expires-help">
-          <div class="form-text" id="expires-help">{{ t('shares.expires_on_help') }}</div>
-        </div>
+        <fieldset class="col-12" data-show-for="pin email_pin">
+          <legend class="form-label">{{ t('shares.pin_type') }}</legend>
+          {% for value in ('shared', 'individual') %}
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="pin_strategy" id="pin_{{ value }}" value="{{ value }}"{% if form.pin_strategy == value %} checked{% endif %}>
+              <label class="form-check-label" for="pin_{{ value }}">{{ t('pin.' ~ value) }} <span class="text-secondary">— {{ t('pin.' ~ value ~ '.help') }}</span></label>
+            </div>
+          {% endfor %}
+        </fieldset>
         <div class="col-sm-6">
           <label class="form-label" for="starts_on">{{ t('shares.starts_on') }}</label>
           <input class="form-control" type="datetime-local" id="starts_on" name="starts_on" value="{{ form.starts_on }}" aria-describedby="starts-help">
-          <div class="form-text" id="starts-help">{{ t('shares.starts_on_help') }}</div>
+          <div class="form-text" id="starts-help">{{ t('shares.starts_on_help') }} {{ t('shares.time_zone_note', zone=zone_name()) }}</div>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="max_opens">{{ t('shares.max_opens') }}</label>
+          <input class="form-control" type="number" id="max_opens" name="max_opens" value="{{ form.max_opens }}" min="1" max="100000" inputmode="numeric" aria-describedby="max-opens-help">
+          <div class="form-text" id="max-opens-help">{{ t('shares.max_opens_help') }}</div>
         </div>
         {% if not is_folder %}
         <div class="col-12">
@@ -117,11 +151,11 @@
             <input class="form-check-input" type="checkbox" id="notify_first" name="notify_first" value="1"{% if form.notify_first %} checked{% endif %}{% if not mail_enabled %} disabled{% endif %}>
             <label class="form-check-label" for="notify_first">{{ t('shares.notify_first') }}{% if not mail_enabled %} <span class="text-secondary">— {{ t('mode.off.mail') }}</span>{% endif %}</label>
           </div>
-        </div>
-        <div class="col-12">
-          <label class="form-label" for="max_opens">{{ t('shares.max_opens') }}</label>
-          <input class="form-control" type="number" id="max_opens" name="max_opens" value="{{ form.max_opens }}" min="1" max="100000" inputmode="numeric" aria-describedby="max-opens-help">
-          <div class="form-text" id="max-opens-help">{{ t('shares.max_opens_help') }}</div>
+          <div class="form-check" data-show-for="pin email email_pin">
+            <input class="form-check-input" type="checkbox" id="show_identity" name="show_identity" value="1"{% if form.show_identity %} checked{% endif %} aria-describedby="identity-help">
+            <label class="form-check-label" for="show_identity">{{ t('shares.show_identity') }}</label>
+            <div class="form-text mt-0" id="identity-help">{{ t('shares.show_identity_help') }}</div>
+          </div>
         </div>
         <div class="col-12">
           <label class="form-label" for="slug">{{ t('shares.slug') }}</label>
@@ -131,19 +165,11 @@
       </div>
     </details>
 
-    {% if is_folder %}<div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('folder') }}<div>{{ t('shares.folder_note') }}</div></div>
-    <div class="form-check mb-3">
-      <input class="form-check-input" type="checkbox" id="include_subfolders" name="include_subfolders" value="1"{% if form.include_subfolders %} checked{% endif %}>
-      <label class="form-check-label" for="include_subfolders">{{ t('shares.include_subfolders') }} <span class="text-secondary">— {{ t('shares.include_subfolders_help') }}</span></label>
-    </div>
-    <div class="form-check mb-3">
-      <input class="form-check-input" type="checkbox" id="allow_upload" name="allow_upload" value="1"{% if form.allow_upload %} checked{% endif %}>
-      <label class="form-check-label" for="allow_upload">{{ t('shares.allow_upload') }} <span class="text-secondary">— {{ t('shares.allow_upload_help') }}</span></label>
-    </div>{% endif %}
     <div class="d-flex gap-2">
       <button class="btn btn-primary">{{ icon('link') }}{{ t('shares.create') }}</button>
       <a class="btn btn-outline-secondary" href="{{ back }}">{{ t('action.cancel') }}</a>
     </div>
   </form>
 </section>
+</div>
 {% endblock %}

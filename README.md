@@ -26,7 +26,7 @@ gives them the same convenience with a real gate in front.
 
 ## What it does
 
-- **Upload** single HTML files, ZIP websites, PDFs, images, Word, Excel and PowerPoint
+- **Upload** single HTML files, ZIP websites, PDFs, images, Word, Excel, PowerPoint, OpenDocument, video
   files, CSV, text and Markdown, or paste HTML. Everything starts private: nobody else can open a file until you create a link.
 - **Share** with four kinds of link: anyone with a PIN, specific people (a code sent to
   their email), specific people plus a PIN, or anyone with the link. One file can have
@@ -99,8 +99,20 @@ docker compose up -d --build
 Open <http://localhost:8000> and sign in with the email and password from `.env`.
 
 This runs on your own machine over plain http, for trying it out. To put it on a server
-with HTTPS, follow [docs/deployment.md](docs/deployment.md); it is the same `.env` and one
-different command. For a server without Docker, see [docs/manual-install.md](docs/manual-install.md).
+with HTTPS, follow [docs/install.md](docs/install.md); it is the same `.env` and one
+different command.
+
+## Running it on a server
+
+One short page per job:
+
+| Job | Page |
+|---|---|
+| Install with Docker (build it, or use the published image) | [docs/install.md](docs/install.md) |
+| Install without Docker | [docs/manual-install.md](docs/manual-install.md) |
+| Update | [docs/update.md](docs/update.md) |
+| Back up and restore | [docs/backup-restore.md](docs/backup-restore.md) |
+| How it runs, email, Word previews, housekeeping | [docs/deployment.md](docs/deployment.md) |
 
 ## Quick start without Docker
 
@@ -142,10 +154,12 @@ easyshare cleanup           # remove expired data and send the daily emails (als
 easyshare worker            # passes Word documents to the converter (Docker runs it for you)
 easyshare backup            # write a backup archive
 easyshare restore FILE      # restore one (stop Easy Share first)
+easyshare upgrade           # update an install without Docker: back up, pull, install, upgrade the database, check
 easyshare user recover      # one-time password reset link for a locked-out account
 ```
 
-With Docker, prefix them with `docker compose run --rm web`.
+With Docker, prefix them with `docker compose run --rm web` (not `upgrade`: with Docker,
+follow [docs/update.md](docs/update.md)).
 
 ## API
 
@@ -198,14 +212,19 @@ What has been verified, and how:
 
 - **Automated tests** (349) cover authorization, the recipient gate, guest accounts,
   uploads, isolation headers, the API (44 operations), the MCP server (30 tools) and every
-  security fix. They run on each push.
+  security fix. They run on each push, together with a code checker (ruff) and a check
+  of the dependencies for known flaws (pip-audit), which also runs once a week.
 - **End-to-end walkthrough** in a real browser, as an administrator, a publisher and a
   recipient, was done for the first release: every page and every kind of link, the REST
   API and the MCP server against a running install. Features added since (guest sign-in,
   Shared with me, copy, the phone layout) were checked in a browser one by one.
 - **Isolation in real browsers**: a hostile test page (`tests/fixtures/attack.html`) is
   blocked on all 15 escape attempts in Chromium, Firefox and WebKit
-  (`tests/browser/isolation_check.py`).
+  (`tests/browser/isolation_check.py`). CI runs the Chromium part on each push; Firefox
+  and WebKit are run by hand.
+- **Phone layout**: CI opens the sign-in page and the ten main pages at 390 pixels wide
+  and fails if one scrolls sideways, answers with an error or logs a console error
+  (`tests/browser/layout_check.py`).
 - **Production stack**: `compose.prod.yaml` has been run with Caddy and HTTPS on two
   local host names, and the same containers run on one public server behind Caddy with
   Let's Encrypt certificates.
@@ -220,12 +239,13 @@ Not there yet, and good places to help:
 
 - Thumbnails for pictures and documents (lists show a type icon)
 - An option to strip location data from photos on upload
-- A package on PyPI and a published Docker image
+- A package on PyPI (a Docker image is built for each release from now on; none is published yet)
 - Storage on S3-compatible services (files live on the local disk)
 - More languages (English and Finnish are included)
 
 See [SECURITY.md](SECURITY.md) for the threat model, [docs/design.md](docs/design.md) for
-the design document and [tracker.md](tracker.md) for the state of every feature.
+the design document and [docs/features-and-roadmap.md](docs/features-and-roadmap.md) for
+every feature, what has been checked, the known limits and the plan.
 
 ## Development
 

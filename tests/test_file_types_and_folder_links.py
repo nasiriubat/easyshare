@@ -1,5 +1,8 @@
 """More file types, the text viewer, folder links with subfolders, and "download all"."""
+import dataclasses
 import io
+import struct
+import time
 import zipfile
 
 import pytest
@@ -7,8 +10,8 @@ from sqlalchemy import select
 
 from easyshare.content import render_text
 from easyshare.db import db
-from easyshare.models import Artifact, Folder, Share
-from easyshare.services import ValidationError, artifacts, folders, shares, uploads
+from easyshare.models import ARTIFACT_KINDS, Artifact, Folder, Share
+from easyshare.services import ValidationError, artifacts, folders, previews, shares, uploads
 
 from .conftest import Browser
 from .test_api import Api, api, new_file  # noqa: F401
@@ -93,7 +96,7 @@ def test_text_and_csv_are_shown_escaped_by_the_content_host(app, cfg, owner, con
 
 
 def test_text_renderer_handles_markdown_plain_text_and_long_tables():
-    assert render_text(b"# Title\n<b>bold</b>", "notes.md") == '<pre class="prose"># Title\n&lt;b&gt;bold&lt;/b&gt;</pre>'
+    assert render_text(b"# Title\n<b>bold</b>", "notes.md") == '<article class="md"><h1>Title</h1>\n<p>&lt;b&gt;bold&lt;/b&gt;</p></article>'
     assert render_text("päivä".encode("utf-8-sig"), "a.txt") == '<pre class="mono">päivä</pre>'
     big = "a,b\n" + "1,2\n" * 1500
     table = render_text(big.encode(), "big.csv")
@@ -222,3 +225,183 @@ def test_files_with_the_same_name_do_not_overwrite_each_other_in_the_zip(app, cf
     archive = zipfile.ZipFile(io.BytesIO(visitor.get(f"/s/{slug}/download-all").data))
     assert sorted(archive.namelist()) == ["top (2).html", "top.html"]
     assert {archive.read(n) for n in archive.namelist()} == {b"<h1>TOP</h1>", b"<h1>SECOND</h1>"}
+
+
+# --- Older Office, OpenDocument and video (download only) -------------------------------------
+
+def make_ole(*entries):
+    """A minimal OLE2 compound file (the container of .doc, .xls and .ppt) whose directory
+    holds the given (name, type) entries: type 1 is a storage, 2 a stream. Sector 0 is the
+    allocation table, sector 1 the directory."""
+    free, end, fat_sect = -1, -2, -3
+    header = bytearray(512)
+    header[:8] = uploads.OLE_MAGIC
+    struct.pack_into("<HHHHH", header, 24, 0x3E, 3, 0xFFFE, 9, 6)
+    struct.pack_into("<iiiiiii", header, 44, 1, 1, 0, 4096, end, 0, end)
+    struct.pack_into("<i", header, 72, 0)
+    struct.pack_into("<109i", header, 76, 0, *([free] * 108))
+    fat = struct.pack("<128i", fat_sect, end, *([free] * 126))
+    directory = bytearray(512)
+    for index, (name, kind) in enumerate([("Root Entry", 5), *entries][:4]):
+        raw = (name + "\0").encode("utf-16-le")
+        directory[index * 128:index * 128 + len(raw)] = raw
+        struct.pack_into("<HB", directory, index * 128 + 64, len(raw), kind)
+    return bytes(header) + fat + bytes(directory)
+
+
+DOC = make_ole(("WordDocument", 2), ("1Table", 2))
+XLS = make_ole(("Workbook", 2))
+PPT = make_ole(("PowerPoint Document", 2), ("Current User", 2))
+MIMETYPES = {"odt": "application/vnd.oasis.opendocument.text", "ods": "application/vnd.oasis.opendocument.spreadsheet",
+             "odp": "application/vnd.oasis.opendocument.presentation"}
+
+
+def make_odf(mimetype, extra=None):
+    return make_zip({"mimetype": mimetype, "content.xml": "<office:document-content/>",
+                     "META-INF/manifest.xml": "<manifest:manifest/>", **(extra or {})})
+
+
+def ftyp(major, *compatible):
+    body = major + b"\0\0\0\0" + b"".join(compatible)
+    return struct.pack(">I", 8 + len(body)) + b"ftyp" + body + b"\0\0\0\x08free" + b"\0" * 64
+
+
+MP4 = ftyp(b"isom", b"isom", b"iso2", b"avc1", b"mp41")
+MOV = ftyp(b"qt  ", b"qt  ")
+WEBM = bytes.fromhex("1a45dfa3") + b"\x9f\x42\x86\x81\x01\x42\x82\x84webm\x42\x87\x81\x04" + b"\0" * 64
+MKV = bytes.fromhex("1a45dfa3") + b"\xa3\x42\x86\x81\x01\x42\x82\x88matroska" + b"\0" * 64
+needs_video_kind = pytest.mark.skipif("video" not in ARTIFACT_KINDS, reason="the video kind is not in models.py yet")
+
+
+def test_older_office_and_opendocument_files_upload_as_download_only(app, cfg, browser, owner):
+    browser.login("owner@example.com")
+    files = [("letter.doc", DOC, "application/msword"), ("budget.xls", XLS, "application/vnd.ms-excel"),
+             ("deck.ppt", PPT, "application/vnd.ms-powerpoint")]
+    files += [(f"file.{ext}", make_odf(mime), mime) for ext, mime in MIMETYPES.items()]
+    for name, data, mime in files:
+        aid = artifact_id(upload(browser, name, data))
+        with app.app_context():
+            artifact = db.get(Artifact, aid)
+            version = artifact.versions[0]
+            assert (artifact.kind, version.mime, version.preview_state) == ("office", mime, "unsupported"), name
+        page = browser.get(f"/admin/files/{aid}").get_data(as_text=True)
+        assert "viewer-frame" not in page and "preview-frame" not in page
+
+
+def test_a_doc_is_never_sent_to_the_word_converter(app, cfg, owner):
+    """The converter only takes .docx, so an older .doc stays download only even when
+    Word previews are switched on, and a view-only link to it is refused like Excel's."""
+    on = dataclasses.replace(cfg, docx_preview=True)
+    aid = add_file(app, on, owner, "letter.doc", DOC)
+    with app.app_context():
+        assert db.get(Artifact, aid).versions[0].preview_state == "unsupported"
+        assert previews.step(on) == {"submitted": 0, "ready": 0, "failed": 0}
+    inbox, _outbox = previews.exchange(on)
+    assert list(inbox.iterdir()) == []
+    with pytest.raises(ValidationError):
+        make_share(app, cfg, aid, viewing_mode="preview")
+
+
+def test_older_office_files_are_read_from_the_compound_file_directory(tmp_path):
+    for data, expected in ((DOC, {"WordDocument", "1Table"}), (PPT, {"PowerPoint Document", "Current User"})):
+        path = tmp_path / "file"
+        path.write_bytes(data)
+        assert uploads.ole_stream_names(path) == expected
+
+
+@pytest.mark.parametrize("name,data,key", [
+    ("text.doc", b"just text, not a document", "upload.error.mismatch"),
+    ("program.doc", b"MZ\x90\x00" + b"\0" * 600, "upload.error.mismatch"),
+    ("magic-only.doc", uploads.OLE_MAGIC + b"\0" * 100, "upload.error.mismatch"),
+    ("broken-directory.doc", DOC[:600], "upload.error.mismatch"),
+    ("word-as-excel.xls", DOC, "upload.error.mismatch"),
+    ("excel-as-powerpoint.ppt", XLS, "upload.error.mismatch"),
+    ("docx-as-doc.doc", XLSX, "upload.error.mismatch"),
+    ("macro.doc", make_ole(("WordDocument", 2), ("Macros", 1)), "upload.error.macros"),
+    ("macro.xls", make_ole(("Workbook", 2), ("_VBA_PROJECT_CUR", 1)), "upload.error.macros"),
+    ("text.odt", b"not a zip", "upload.error.mismatch"),
+    ("spreadsheet-as-text.odt", make_odf(MIMETYPES["ods"]), "upload.error.mismatch"),
+    ("no-mimetype.ods", make_zip({"content.xml": "<c/>", "META-INF/manifest.xml": "<m/>"}), "upload.error.mismatch"),
+    ("word-as-odt.odt", make_zip({"[Content_Types].xml": "<Types/>", "word/document.xml": "<w/>"}), "upload.error.mismatch"),
+    ("macro.odp", make_odf(MIMETYPES["odp"], {"Basic/Standard/Module1.xml": "<m/>"}), "upload.error.macros"),
+    ("ole-as-text.txt", DOC, "upload.error.mismatch"),
+])
+def test_bad_office_and_opendocument_files_are_refused(app, cfg, name, data, key):
+    with app.app_context(), pytest.raises(ValidationError) as refused:
+        uploads.ingest(cfg, name, io.BytesIO(data))
+    assert refused.value.key == key
+
+
+@needs_video_kind
+def test_videos_upload_as_download_only(app, cfg, browser, owner):
+    browser.login("owner@example.com")
+    for name, data, mime in (("clip.mp4", MP4, "video/mp4"), ("clip.mov", MOV, "video/quicktime"),
+                             ("clip.webm", WEBM, "video/webm")):
+        aid = artifact_id(upload(browser, name, data))
+        with app.app_context():
+            artifact = db.get(Artifact, aid)
+            version = artifact.versions[0]
+            assert (artifact.kind, version.mime, version.preview_state) == ("video", mime, "unsupported"), name
+
+
+@needs_video_kind
+@pytest.mark.parametrize("name,data", [
+    ("program.mp4", b"MZ\x90\x00" + b"\0" * 200),
+    ("program.webm", b"\x7fELF" + b"\0" * 200),
+    ("text.mov", b"just some text that is not a film"),
+    ("webm-as-mp4.mp4", WEBM),
+    ("mp4-as-webm.webm", MP4),
+    ("matroska-as-webm.webm", MKV),
+    ("mp4-as-mov.mov", MP4),
+    ("photo-as-mp4.mp4", ftyp(b"heic", b"mif1", b"heic")),
+    ("truncated.mp4", MP4[:10]),
+])
+def test_files_that_are_not_the_video_they_claim_are_refused(app, cfg, name, data):
+    with app.app_context(), pytest.raises(ValidationError) as refused:
+        uploads.ingest(cfg, name, io.BytesIO(data))
+    assert refused.value.key == "upload.error.mismatch"
+
+
+@needs_video_kind
+def test_a_video_over_the_upload_limit_is_refused(app, cfg):
+    small = dataclasses.replace(cfg, max_upload_mb=1)
+    with app.app_context(), pytest.raises(ValidationError) as refused:
+        uploads.ingest(small, "big.mp4", io.BytesIO(MP4 + b"\0" * uploads.MIB))
+    assert refused.value.key == "upload.error.too_large"
+
+
+@pytest.mark.skipif("video" in ARTIFACT_KINDS, reason="the video kind exists")
+def test_videos_are_refused_cleanly_until_the_video_kind_exists(app, cfg):
+    with app.app_context(), pytest.raises(ValidationError) as refused:
+        uploads.ingest(cfg, "clip.mp4", io.BytesIO(MP4))
+    assert refused.value.key == "upload.error.type"
+
+
+# --- The compatibility scan cannot be made slow --------------------------------------------------
+
+PATHOLOGICAL = ["src" + " " * 300_000 + "x", "<script " * 40_000, "@import" + " " * 300_000, "url(" + " " * 300_000,
+                "src=" + " " * 300_000, "<script type" + " " * 300_000, "new" + " " * 300_000, "fetch" + " " * 300_000,
+                ("<script" + " a" * 500) * 300]
+
+
+@pytest.mark.parametrize("text", PATHOLOGICAL, ids=lambda t: repr(t[:10]))
+def test_warning_patterns_stay_fast_on_hostile_text(text):
+    started = time.perf_counter()
+    for _code, pattern in uploads.WARNING_PATTERNS:
+        pattern.search(text)
+    assert time.perf_counter() - started < 0.5
+
+
+def test_five_megabytes_of_hostile_html_scan_in_well_under_a_second(tmp_path):
+    for index, text in enumerate(PATHOLOGICAL[:4]):
+        page = (text * (5 * uploads.MIB // len(text) + 1))[:5 * uploads.MIB - 1]
+        (tmp_path / f"page{index}.html").write_text(page)
+    started = time.perf_counter()
+    uploads.scan_compatibility(tmp_path)
+    assert time.perf_counter() - started < 1
+
+
+def test_the_scan_still_finds_what_it_looks_for(tmp_path):
+    (tmp_path / "index.html").write_text('<script src = "https://cdn.example/x.js" type="module"></script>'
+                                         '<style>@import url("//fonts.example/a.css")</style><script>fetch ("/a")</script>')
+    assert set(uploads.scan_compatibility(tmp_path)) == {"external", "module", "network"}

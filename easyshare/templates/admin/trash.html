@@ -9,16 +9,16 @@
     <thead><tr><th scope="col">{{ t('field.name') }}</th><th scope="col">{{ t('files.type') }}</th><th scope="col">{{ t('trash.deleted') }}</th><th scope="col">{{ t('trash.removed_on') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
     <tbody>{% for f in files %}<tr>
       <td class="cell-name fw-medium">{{ f.name }}{% if f.owner_id != current_user.id %}<div class="text-secondary small fw-normal">{{ f.owner.name }}</div>{% endif %}</td>
-      <td>{{ t('kind.' ~ f.kind) }}</td>
-      <td class="text-nowrap text-secondary">{{ f.trashed_at|dt }}</td>
-      <td class="text-nowrap text-secondary">{{ f.purge_after|dt }}</td>
-      <td class="actions">
+      <td>{{ f|file_type }}</td>
+      <td class="text-nowrap text-secondary">{{ ui.when(f.trashed_at) }}</td>
+      <td class="text-nowrap text-secondary"><span title="{{ f.purge_after|dt }}">{{ f.purge_after|ago }}</span></td>
+      <td class="actions"><div class="row-actions">
         {{ ui.act_post('rotate-ccw', t('trash.restore'), url_for('manage.trash_action', artifact_id=f.id, action='restore')) }}
         {{ ui.act_post('trash-2', t('trash.purge'), url_for('manage.trash_action', artifact_id=f.id, action='purge'), t('trash.confirm_purge', name=f.name), true) }}
-      </td>
+      </div></td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="empty">{{ t('trash.empty') }}</p>{% endif %}
+  {% else %}{{ ui.empty_state(t('trash.empty'), t('nav.files'), url_for('files.index'), 'files') }}{% endif %}
 </section>
 {{ ui.pager('manage.trash', page_no, pages) }}
 {% endblock %}

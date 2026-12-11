@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Simpler screens. The link page has tabs (People, Settings, Activity) and one end-date control; per-person end dates open with Edit; QR code, preset and activity sit in a More menu. The link form has three choices (PIN, specific people with an optional PIN, anyone) and shows the date field when "On a date" is picked. After creating a link you land on its page, with the PIN shown once.
+- A shorter menu (Overview, Files, Share links, Activity; Users and Settings; API and MCP under Developers). Settings has tabs with one Save each, a colour picker, and holds Languages and Errors. Rows in lists have one main action and a More menu; only drafts get a badge; normal states are quiet text.
+- Our own confirm dialog instead of the browser's. Moving a file to the trash asks nothing and offers Undo for 15 minutes. Phone inputs are 16 px and buttons 44 px. Five text sizes. Visible keyboard focus everywhere; axe-core finds nothing on any page.
+- Dates read like "3 days ago" and "ends in 30 days". A time zone for the installation and per person; "on a date" means the end of that day in your zone.
+- The PIN and email-code pages can say who shared which file (per link, on by default for new links, off for existing ones). The emails use the same words.
+- An email to the owner when a link gets 10 wrong PINs or codes within 15 minutes (at most once an hour; in the summary email for people who chose one). A weekly email to the owner when the self-check finds a failure.
+- Empty lists say what to do next; a first-run checklist on the overview; real file type names; Markdown is formatted in the viewer; the errors page says what to do.
+- Older Office files (`.doc`, `.xls`, `.ppt`), OpenDocument and video (`.mp4`, `.mov`, `.webm`) upload as download-only files.
+- Install the site as an app on a phone (web app manifest; nothing is stored offline).
+- MCP tools are generated from the OpenAPI description; the API checks every request's query and body against it (422 with `missing_field`, `invalid_type`, `invalid_value` or `unknown_field`), and refuses a route the description does not list.
+- Security review fixes: the upload scan can no longer be slowed down by crafted input; files sent in through a link have a size budget (1 GiB per link, 5 GiB per owner); a user's API tokens are revoked when their password, two-factor or role changes, and making a token asks for the password; widening a public link needs `confirm_public`; email codes lock after 10 wrong tries in an hour; webhooks connect to the address that was checked; per-response sandbox policies are kept.
+- `easyshare upgrade` for installs without Docker. A ready-made image on GitHub Container Registry for each release. One page each for install, update, and backup and restore. CI checks dependencies (weekly too), runs ruff, the sandbox test and a phone layout test.
+- Breaking for API clients: some 422 codes are now generic (see above), and a non-numeric `limit` or `offset` gives 422 instead of 400.
+
 - File requests: a folder link (never a public one) can let the people who get through it send files in (`allow_upload`). The files pass the usual checks and arrive in the folder as unpublished drafts; the link's maker is told by email.
 - A reminder email three days before a link ends, once per end date.
 - Summary emails: in Profile, choose one summary a day or a week instead of separate emails about first opens and received files.

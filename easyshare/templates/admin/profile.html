@@ -26,6 +26,12 @@
       </select>
       <div class="form-text" id="digest-help">{{ t('profile.digest_help') }}</div>
     </div>
+    <div class="mb-3">
+      <label class="form-label" for="timezone">{{ t('profile.timezone') }}</label>
+      <input class="form-control" id="timezone" name="timezone" value="{{ current_user.timezone or '' }}" list="zone-list" maxlength="64" placeholder="{{ site_zone }}" autocomplete="off" spellcheck="false" aria-describedby="timezone-help">
+      <datalist id="zone-list">{% for zone in zones %}<option value="{{ zone }}"></option>{% endfor %}</datalist>
+      <div class="form-text" id="timezone-help">{{ t('profile.timezone_help', zone=site_zone) }}</div>
+    </div>
     <button class="btn btn-primary">{{ t('action.save') }}</button>
   </form>
 </section>
@@ -54,7 +60,7 @@
 
 <section class="panel" id="two-factor" aria-labelledby="totp-heading">
   <h2 id="totp-heading" class="panel-title">{{ t('profile.two_factor') }}
-    {% if current_user.totp_enabled %}<span class="badge badge-status badge-status-active ms-2">{{ t('users.on') }}</span>{% else %}<span class="badge badge-status badge-status-pending ms-2">{{ t('users.off') }}</span>{% endif %}
+    {% if current_user.totp_enabled %}<span class="state-quiet fw-normal ms-2">{{ t('users.on') }}</span>{% else %}<span class="badge badge-status badge-status-pending ms-2">{{ t('users.off') }}</span>{% endif %}
   </h2>
   <p class="text-secondary">{{ t('profile.two_factor_help') }}</p>
   <form method="post" action="{{ url_for('admin.profile_totp') }}" novalidate{% if current_user.totp_enabled %} data-confirm="{{ t('totp.confirm_disable') }}"{% endif %}>
@@ -84,8 +90,8 @@
     {% for sess in sessions %}
     <li>
       <div>
-        <div class="fw-medium">{{ describe(sess.user_agent) or t('profile.session_unknown') }}{% if sess.id == g.session.id %} <span class="badge badge-status badge-status-active">{{ t('profile.session_this') }}</span>{% endif %}</div>
-        <div class="row-note ps-0">{{ t('profile.session_meta', started=sess.created_at|dt, seen=sess.last_seen_at|dt) }}{% if sess.ip %} · {{ sess.ip }}{% endif %}</div>
+        <div class="fw-medium">{{ describe(sess.user_agent) or t('profile.session_unknown') }}{% if sess.id == g.session.id %} <span class="state-quiet">· {{ t('profile.session_this') }}</span>{% endif %}</div>
+        <div class="row-note ps-0">{{ t('profile.session_meta', started=sess.created_at|ago, seen=sess.last_seen_at|ago) }}{% if sess.ip %} · {{ sess.ip }}{% endif %}</div>
       </div>
       {% if sess.id != g.session.id %}
       <form method="post" action="{{ url_for('admin.profile_sessions') }}">
@@ -97,6 +103,7 @@
     </li>
     {% endfor %}
   </ul>
+  <p class="form-text">{{ t('profile.tokens_note') }} <a href="{{ url_for('manage.api_page') }}">{{ t('nav.api') }}</a></p>
   {% if sessions|length > 1 %}
   <form method="post" action="{{ url_for('admin.profile_sessions') }}" data-confirm="{{ t('profile.sessions_confirm') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

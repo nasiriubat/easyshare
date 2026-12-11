@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.sqlite import insert
 
 from .. import clock
@@ -27,6 +27,16 @@ def blocked(pepper: bytes, key: str, limit: int, window_s: int) -> bool:
         select(RateLimit.count).where(RateLimit.bucket_key == bucket, RateLimit.window_start == start)
     )
     return (count or 0) >= limit
+
+
+def recent(pepper: bytes, key: str, window_s: int) -> int:
+    """Hits in this window and the one before it: a limit checked against this holds for at
+    least one full window after it is reached, however late in a window that happens."""
+    bucket, start = _bucket(pepper, key, window_s)
+    return db.scalar(
+        select(func.coalesce(func.sum(RateLimit.count), 0))
+        .where(RateLimit.bucket_key == bucket, RateLimit.window_start.in_((start, start - window_s)))
+    ) or 0
 
 
 def hit(pepper: bytes, key: str, window_s: int) -> None:

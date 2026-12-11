@@ -3,10 +3,10 @@
 {% block body_class %}viewer{% endblock %}
 {% block body %}
 <header class="viewer-bar">
-  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('files.detail', artifact_id=artifact.id) }}" aria-label="{{ t('viewer.back') }}">{{ icon('arrow-left') }}<span class="d-none d-sm-inline">{{ t('viewer.back') }}</span></a>
-  <div class="viewer-title text-truncate">{{ artifact.name }} <span class="text-secondary">v{{ version.number }}</span></div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('files.detail', artifact_id=artifact.id) }}" >{{ icon('arrow-left') }}<span>{{ t('viewer.back') }}</span></a>
+  <h1 class="viewer-title text-truncate">{{ artifact.name }} <span class="text-secondary">v{{ version.number }}</span></h1>
   <span class="badge badge-soft d-none d-sm-inline-flex">{{ icon('eye', 'icon-sm') }} {{ t('viewer.private_preview') }}</span>
-  {% if frame_url %}<button class="btn btn-outline-secondary btn-sm" type="button" data-viewer-fullscreen hidden aria-label="{{ t('viewer.fullscreen') }}">{{ icon('maximize') }}<span class="d-none d-md-inline">{{ t('viewer.fullscreen') }}</span></button>{% endif %}
+  {% if frame_url %}<button class="btn btn-outline-secondary btn-sm viewer-wide-only" type="button" data-viewer-fullscreen hidden>{{ icon('maximize') }}<span>{{ t('viewer.fullscreen') }}</span></button>{% endif %}
 </header>
 <main id="main" class="viewer-stage{% if artifact.kind == 'image' %} viewer-stage-framed{% endif %}" tabindex="-1" data-viewer-stage>
   {% if frame_url %}

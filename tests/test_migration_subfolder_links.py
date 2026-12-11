@@ -1,4 +1,4 @@
-"""The step-2 migration rebuilds the files and links tables. Existing rows must survive."""
+"""The subfolder-links migration rebuilds the files and links tables. Existing rows must survive."""
 import sqlite3
 
 from alembic import command

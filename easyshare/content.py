@@ -101,6 +101,18 @@ th { position: sticky; top: 0; background: #eef0f3; }
 body.dark th { background: #23272e; }
 @media (prefers-color-scheme: dark) { body:not(.light) th { background: #23272e; } }
 .note { color: #6b7280; margin: 0 0 .75rem; }
+.md { max-width: 75ch; font-size: 15px; line-height: 1.6; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { line-height: 1.25; margin: 1.4em 0 .5em; }
+.md h1 { font-size: 24px; } .md h2 { font-size: 20px; } .md h3 { font-size: 18px; } .md h4, .md h5, .md h6 { font-size: 16px; }
+.md > :first-child { margin-top: 0; }
+.md code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(128, 128, 128, .15); padding: .1em .3em; border-radius: 4px; }
+.md pre { background: rgba(128, 128, 128, .12); padding: .75rem 1rem; border-radius: 6px; overflow-x: auto; }
+.md pre code { background: none; padding: 0; }
+.md blockquote { margin: 0 0 1em; padding: 0 1em; border-left: 3px solid rgba(128, 128, 128, .4); color: inherit; opacity: .85; }
+.md a { color: #0f766e; }
+body.dark .md a { color: #5eead4; }
+@media (prefers-color-scheme: dark) { body:not(.light) .md a { color: #5eead4; } }
+.md hr { border: 0; border-top: 1px solid rgba(128, 128, 128, .35); margin: 1.5em 0; }
 </style>
 </head>
 <body class="__THEME__">
@@ -124,8 +136,12 @@ def render_text(raw: bytes, filename: str) -> str:
     it can become markup, whatever it contains. A CSV file becomes a table."""
     text = _decode(raw)
     suffix = Path(filename).suffix.lower()
+    if suffix in (".md", ".markdown"):
+        from .markdown import render
+
+        return f'<article class="md">{render(text)}</article>'
     if suffix != ".csv":
-        return f'<pre class="{"prose" if suffix == ".md" else "mono"}">{html.escape(text)}</pre>'
+        return f'<pre class="mono">{html.escape(text)}</pre>'
     first = text.split("\n", 1)[0]
     delimiter = max(",;\t|", key=first.count) if first else ","
     rows, more = [], False

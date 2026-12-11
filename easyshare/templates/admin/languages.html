@@ -1,6 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('nav.languages') }}{% endblock %}
 {% block content %}
+{{ ui.crumbs([(t('nav.settings'), url_for('settings.page') + '#system'), (t('nav.languages'), '')]) }}
 <div class="page-head"><h1>{{ t('nav.languages') }}</h1></div>
 <div class="panel-grid">
 <section class="panel p-0" aria-labelledby="list-heading">

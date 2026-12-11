@@ -3,24 +3,24 @@
 {% block body_class %}viewer{% endblock %}
 {% block body %}
 <header class="viewer-bar">
-  {% if in_folder %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('shares.preview_as_recipient', share_id=share.id, step='viewer') if simulation else url_for('viewer.landing', slug=share.slug) }}" aria-label="{{ t('viewer.back_folder') }}">{{ icon('arrow-left') }}<span class="d-none d-sm-inline">{{ t('viewer.back_short') }}</span></a>{% endif %}
-  <div class="viewer-title text-truncate">{{ artifact.name }}</div>
+  {% if in_folder %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('shares.preview_as_recipient', share_id=share.id, step='viewer') if simulation else url_for('viewer.landing', slug=share.slug) }}" aria-label="{{ t('viewer.back_folder') }}">{{ icon('arrow-left') }}<span class="viewer-word-wide">{{ t('viewer.back_short') }}</span></a>{% endif %}
+  <h1 class="viewer-title text-truncate">{{ artifact.name }}</h1>
   {% if frame_url %}
-    <button class="btn btn-outline-secondary btn-sm" type="button" data-viewer-focus aria-pressed="false" aria-label="{{ t('viewer.focus') }}">{{ icon('eye') }}<span class="d-none d-md-inline">{{ t('viewer.focus') }}</span></button>
-    <button class="btn btn-outline-secondary btn-sm" type="button" data-viewer-fullscreen hidden aria-label="{{ t('viewer.fullscreen') }}">{{ icon('maximize') }}<span class="d-none d-md-inline">{{ t('viewer.fullscreen') }}</span></button>
+    <button class="btn btn-outline-secondary btn-sm" type="button" data-viewer-focus aria-pressed="false">{{ icon('eye') }}<span>{{ t('viewer.focus') }}</span></button>
+    <button class="btn btn-outline-secondary btn-sm viewer-wide-only" type="button" data-viewer-fullscreen hidden>{{ icon('maximize') }}<span>{{ t('viewer.fullscreen') }}</span></button>
   {% endif %}
   {% if can_download and simulation %}
-    <span class="btn btn-outline-secondary btn-sm disabled" aria-disabled="true" aria-label="{{ t('viewer.download') }}">{{ icon('download') }}<span class="d-none d-sm-inline">{{ t('viewer.download') }}</span></span>
+    <span class="btn btn-outline-secondary btn-sm disabled" aria-disabled="true" aria-label="{{ t('viewer.download') }}">{{ icon('download') }}<span class="viewer-word-roomy">{{ t('viewer.download') }}</span></span>
   {% elif can_download %}
-    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('viewer.download', slug=share.slug, artifact_id=artifact.id) if in_folder else url_for('viewer.download', slug=share.slug) }}" aria-label="{{ t('viewer.download') }}">{{ icon('download') }}<span class="d-none d-sm-inline">{{ t('viewer.download') }}</span></a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('viewer.download', slug=share.slug, artifact_id=artifact.id) if in_folder else url_for('viewer.download', slug=share.slug) }}" aria-label="{{ t('viewer.download') }}">{{ icon('download') }}<span class="viewer-word-roomy">{{ t('viewer.download') }}</span></a>
   {% endif %}
   {% if simulation %}
     <span class="badge badge-soft">{{ t('simulation.badge') }}</span>
-    <a class="btn btn-outline-secondary btn-sm" href="{{ exit_href }}" aria-label="{{ t('simulation.close') }}">{{ icon('x') }}<span class="d-none d-sm-inline">{{ t('simulation.close') }}</span></a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ exit_href }}">{{ icon('x') }}<span>{{ t('simulation.close') }}</span></a>
   {% else %}
   <form method="post" action="{{ url_for('viewer.leave', slug=share.slug) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="btn btn-outline-secondary btn-sm" aria-label="{{ t('viewer.exit') }}">{{ icon('log-out') }}<span class="d-none d-sm-inline">{{ t('viewer.exit') }}</span></button>
+    <button class="btn btn-outline-secondary btn-sm">{{ icon('log-out') }}<span>{{ t('viewer.exit') }}</span></button>
   </form>
   {% endif %}
 </header>
@@ -41,7 +41,7 @@
     <div class="viewer-unavailable">
       {{ icon(kind_icon(artifact.kind, 'file'), 'dropzone-icon') }}
       <p class="fw-medium mb-1">{{ artifact.name }}</p>
-      <p class="text-secondary">{{ t('kind.' ~ artifact.kind) }} · {{ version.size_bytes|filesize }}</p>
+      <p class="text-secondary">{{ artifact|file_type }} · {{ version.size_bytes|filesize }}</p>
       {% if can_download and simulation %}
         <span class="btn btn-primary disabled" aria-disabled="true">{{ icon('download') }}{{ t('viewer.download') }}</span>
       {% elif can_download %}

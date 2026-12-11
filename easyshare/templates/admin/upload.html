@@ -13,7 +13,7 @@
         <span class="fw-medium">{{ t('upload.drop') }}</span>
         <span class="text-secondary small">{{ t('upload.formats', max=max_mb) }}</span>
         <input class="visually-hidden" id="files" name="files" type="file" multiple required
-               accept=".html,.htm,.zip,.pdf,.docx,.xlsx,.pptx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp,.gif">
+               accept=".html,.htm,.zip,.pdf,.docx,.xlsx,.pptx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp,.gif,.doc,.xls,.ppt,.odt,.ods,.odp,.mp4,.mov,.webm">
       </label>
       {# The queue. With scripts on, files are sent one by one and each row shows its progress.
          Without scripts the form posts normally and the results are listed here. #}
@@ -34,7 +34,7 @@
             {{ icon('file') }}
             <div class="queue-name">{% if r.ok %}<a href="{{ url_for('files.detail', artifact_id=r.artifact.id) }}">{{ r.name }}</a>{% else %}<span class="fw-medium">{{ r.name }}</span>{% endif %}
               <div class="text-secondary small">{% if r.ok %}{{ t('upload.stored_private' if r.published else 'upload.stored_draft') }}{% if r.warnings %} · {{ t('upload.has_warnings') }}{% endif %}{% else %}{{ r.error }}{% endif %}</div></div>
-            <span class="badge badge-status {{ 'badge-status-active' if r.ok else 'badge-status-suspended' }}">{{ t('upload.q_done') if r.ok else t('upload.q_failed') }}</span>
+            {% if r.ok %}<span class="state-quiet">{{ t('upload.q_done') }}</span>{% else %}<span class="badge badge-status badge-status-suspended">{{ t('upload.q_failed') }}</span>{% endif %}
             {% if r.ok and r.published %}<span class="queue-action"><a class="btn btn-primary btn-sm" href="{{ url_for('shares.new_for_file', artifact_id=r.artifact.id) }}">{{ t('upload.q_share') }}</a></span>{% endif %}
           </li>
           {% endfor %}
@@ -45,8 +45,8 @@
             <div class="queue-name"><span class="fw-medium" data-row-name></span>
               <div class="text-secondary small" data-row-note></div>
               <progress class="queue-progress" max="100" value="0" hidden data-row-progress></progress></div>
-            <span class="badge badge-soft" data-row-state></span>
-            <span class="queue-action" data-row-action><button type="button" class="btn btn-icon btn-icon-danger" data-row-remove>{{ icon('x') }}</button></span>
+            <span class="text-secondary small" data-row-state></span>
+            <span class="queue-action" data-row-action><button type="button" class="btn btn-sm btn-row" data-row-remove>{{ icon('x') }}<span>{{ t('shares.remove_short') }}</span></button></span>
           </li>
         </template>
       </div>

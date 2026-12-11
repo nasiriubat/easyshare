@@ -24,18 +24,23 @@
 
 <div class="panel-grid">
 <section class="panel p-0" aria-labelledby="tokens-heading">
-  <div class="panel-head"><h2 id="tokens-heading" class="panel-title mb-0">{{ t('tokens.title') }}</h2></div>
+  <div class="panel-head d-flex align-items-center justify-content-between gap-2 flex-wrap"><h2 id="tokens-heading" class="panel-title mb-0">{{ t('tokens.title') }}</h2>
+    {% if tokens|selectattr('revoked_at', 'none')|list %}
+    <form method="post" action="{{ url_for('manage.api_token_revoke_all') }}" data-confirm="{{ t('tokens.confirm_revoke_all') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-danger btn-sm">{{ icon('ban') }}{{ t('tokens.revoke_all') }}</button>
+    </form>{% endif %}</div>
   {% if tokens %}
   <div class="table-responsive"><table class="table align-middle mb-0">
     <thead><tr><th scope="col">{{ t('field.name') }}</th><th scope="col">{{ t('tokens.expires') }}</th><th scope="col">{{ t('tokens.last_used') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
     <tbody>{% for token in tokens %}<tr>
       <td><div class="fw-medium">{{ token.label }}</div><code>{{ token.token_prefix }}…</code></td>
-      <td class="text-nowrap">{% if token.revoked_at %}<span class="badge badge-status badge-status-suspended">{{ t('shares.state.revoked') }}</span>{% elif token.expires_at and token.expires_at <= now %}<span class="badge badge-status badge-status-suspended">{{ t('shares.state.expired') }}</span>{% else %}<span class="text-secondary">{{ token.expires_at|dt }}</span>{% endif %}</td>
-      <td class="text-nowrap text-secondary">{{ token.last_used_at|dt }}</td>
+      <td class="text-nowrap">{% if token.revoked_at %}<span class="badge badge-status badge-status-suspended">{{ t('shares.state.revoked') }}</span>{% elif token.expires_at and token.expires_at <= now %}<span class="badge badge-status badge-status-suspended">{{ t('shares.state.expired') }}</span>{% else %}<span class="text-secondary" title="{{ token.expires_at|dt }}">{{ t('shares.ends_at', when=token.expires_at|ago) if token.expires_at else '—' }}</span>{% endif %}</td>
+      <td class="text-nowrap text-secondary">{{ ui.when(token.last_used_at) }}</td>
       <td class="actions">{% if not token.revoked_at %}{{ ui.act_post('ban', t('tokens.revoke'), url_for('manage.api_token_revoke', token_id=token.id), t('tokens.confirm_revoke', name=token.label), true) }}{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="empty">{{ t('tokens.none') }}</p>{% endif %}
+  {% else %}{{ ui.empty_state(t('tokens.none')) }}{% endif %}
 </section>
 
 <section class="panel" aria-labelledby="create-token-heading">
@@ -57,6 +62,15 @@
         </div>
       {% endfor %}
     </fieldset>
+    <div class="form-grid">
+      <div><label class="form-label" for="token-password">{{ t('field.current_password') }}</label>
+        <input class="form-control" id="token-password" name="current_password" type="password" autocomplete="current-password" required aria-describedby="token-reauth-help"></div>
+      {% if current_user.totp_enabled %}
+      <div><label class="form-label" for="token-code">{{ t('totp.code') }}</label>
+        <input class="form-control code-input" id="token-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></div>
+      {% endif %}
+    </div>
+    <p class="form-text mt-n2" id="token-reauth-help">{{ t('tokens.reauth_help') }}</p>
     <button class="btn btn-primary">{{ icon('key-round') }}{{ t('tokens.create') }}</button>
   </form>
 </section>
@@ -64,7 +78,7 @@
 
 <section class="panel p-0" aria-labelledby="reference-heading">
   <div class="panel-head"><h2 id="reference-heading" class="panel-title mb-0">{{ t('api.reference') }}</h2></div>
-  <div id="swagger" class="swagger-host" data-spec="{{ url_for('manage.api_spec', fmt='json') }}"><p class="empty">{{ t('api.loading') }}</p></div>
+  <div id="swagger" class="swagger-host" data-servers-label="{{ t('api.servers') }}" data-spec="{{ url_for('manage.api_spec', fmt='json') }}"><p class="empty">{{ t('api.loading') }}</p></div>
 </section>
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/swagger/swagger-ui.css') }}">
 <script src="{{ url_for('static', filename='vendor/swagger/swagger-ui-bundle.js') }}"></script>

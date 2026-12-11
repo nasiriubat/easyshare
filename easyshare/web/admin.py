@@ -1,18 +1,20 @@
 """Workspace pages: overview, users and profile."""
 from __future__ import annotations
 
+from datetime import timedelta
+from typing import Optional
+
 import segno
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 from markupsafe import Markup
-from typing import Optional
-
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from .. import clock, timezones
 from ..db import db
 from ..models import ActivityEvent, User
 from ..security import password_problem, verify_password
-from ..services import PermissionDenied, ValidationError, audit, auth, ratelimit, stats, users
+from ..services import PermissionDenied, ValidationError, audit, auth, notifications, ratelimit, stats, users
 from .hooks import cfg, login_required, paginate, roles_required
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -38,8 +40,39 @@ def overview():
 
     rows = list(db.scalars(events))
     names = _names(rows)
-    return render_template("admin/overview.html", stats=stats.overview(g.user, cfg()), events=rows, names=names,
-                           who=lambda e: who(e, names))
+    numbers = stats.overview(g.user, cfg())
+    return render_template("admin/overview.html", stats=numbers, events=rows, names=names,
+                           who=lambda e: who(e, names), setup=_setup_steps(numbers),
+                           refused=notifications.alerted_links(g.user, clock.now() - timedelta(days=1)))
+
+
+SETUP_COOKIE = "es_setup_hidden"
+
+
+def _setup_steps(numbers: dict) -> Optional[list[tuple[str, bool, str, str]]]:
+    """The first-run checklist: (key, done, address, button) per step. None once every step
+    is done or the person hid it."""
+    if request.cookies.get(SETUP_COOKIE) == g.user.id:
+        return None
+    from ..models import Share
+
+    steps = []
+    if g.user.role == "owner":
+        steps.append(("email", cfg().mail_enabled, url_for("settings.page") + "#email", "setup.email_go"))
+    steps.append(("upload", numbers["files"] > 0, url_for("files.upload"), "setup.upload_go"))
+    made = db.scalar(select(func.count()).select_from(Share).where(Share.creator_id == g.user.id)) or 0
+    steps.append(("link", made > 0, url_for("files.index"), "setup.link_go"))
+    return None if all(done for _key, done, _href, _label in steps) else steps
+
+
+@bp.route("/setup/hide", methods=["POST"])
+@login_required
+def hide_setup():
+    """Hide the first-run checklist for this person in this browser."""
+    response = redirect(url_for("admin.overview"))
+    response.set_cookie(SETUP_COOKIE, g.user.id, max_age=365 * 24 * 3600, httponly=True, secure=not cfg().dev,
+                        samesite="Lax", path="/admin")
+    return response
 
 
 # --- Users ------------------------------------------------------------------
@@ -227,10 +260,20 @@ def profile():
             choice = request.form.get("digest", g.user.digest)
             if choice in ("off", "daily", "weekly") and choice != g.user.digest:
                 g.user.digest, g.user.digest_sent_at = choice, None
+            zone = request.form.get("timezone", "").strip()
+            if zone and not timezones.valid(zone):
+                db.rollback()
+                flash(_t("settings.error.timezone"), "danger")
+                return redirect(url_for("admin.profile"))
+            if "timezone" in request.form:
+                g.user.timezone = zone or None   # empty: use the installation's zone
             db.commit()
             flash(_t("profile.saved"), "success")
         return redirect(url_for("admin.profile"))
-    return render_template("admin/profile.html", sessions=auth.list_sessions(g.user), describe=auth.describe_agent)
+    from ..services import settings
+
+    return render_template("admin/profile.html", sessions=auth.list_sessions(g.user), describe=auth.describe_agent,
+                           zones=timezones.COMMON, site_zone=settings.get("timezone"))
 
 
 @bp.route("/profile/sessions", methods=["POST"])

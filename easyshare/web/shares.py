@@ -1,14 +1,15 @@
 """Publisher side of sharing: create and manage links, folders, exposure controls."""
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from typing import Optional
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from sqlalchemy import select
 
-from .. import clock
+from .. import clock, timezones
 from ..db import db
-from ..models import Artifact, Folder, Share, Version
+from ..models import ActivityEvent, Artifact, Folder, Share, Version
 from ..services import PermissionDenied, ValidationError, artifacts, audit, folders, leases, presets, ratelimit, shares
 from . import mailer
 from .hooks import cfg, login_required, paginate
@@ -61,6 +62,25 @@ def _whole_number(text: str) -> Optional[int]:
     return int(text)
 
 
+def _end_of_day(text: str) -> datetime:
+    """A typed end date means the end of that day where the person typing it lives: the
+    account's own time zone, or the installation's. Stored as UTC."""
+    try:
+        day = datetime.strptime(text, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValidationError("shares.error.expiry_date")
+    return timezones.end_of_day(day, timezones.zone_for(g.user))
+
+
+def _start_time(text: str) -> datetime:
+    """A typed start (date and time on the wall clock of the person typing it), as UTC."""
+    try:
+        moment = datetime.strptime(text, "%Y-%m-%dT%H:%M")
+    except ValueError:
+        raise ValidationError("shares.error.start_date")
+    return timezones.to_utc(moment, timezones.zone_for(g.user))
+
+
 def _parse_form() -> tuple[shares.ShareInput, dict]:
     form = {key: request.form.get(key, "").strip() for key in (
         "label", "mode", "pin_strategy", "recipients", "viewing_mode", "expiry", "expires_on", "starts_on",
@@ -71,37 +91,27 @@ def _parse_form() -> tuple[shares.ShareInput, dict]:
     form["include_subfolders"] = request.form.get("include_subfolders") == "1"
     form["max_opens"] = request.form.get("max_opens", "").strip()
     form["allow_upload"] = request.form.get("allow_upload") == "1"
-    data = shares.ShareInput(
-        allow_upload=form["allow_upload"],
-        max_opens=_whole_number(form["max_opens"]),
-        include_subfolders=form["include_subfolders"],
-        label=form["label"], mode=form["mode"], pin_strategy=form["pin_strategy"] or None,
-        recipients=request.form.get("recipients", ""), viewing_mode=form["viewing_mode"] or "preview",
-        version_policy=form["version_policy"] or "fixed", slug=form["slug"],
-        confirm_public=form["confirm_public"], notify_first=form["notify_first"], watermark=form["watermark"],
-    )
+    # "Specific people" with "Also require a PIN" ticked is the combined mode.
+    if form["mode"] == "email" and request.form.get("also_pin") == "1":
+        form["mode"] = "email_pin"
+    data = shares.share_input({**form, "recipients": request.form.get("recipients", "")})
     now = clock.now()
     if form["expiry"] == "never":
         data.never_expires = True
     elif form["expiry"] in EXPIRY_DAYS:
         data.expires_at = now + timedelta(days=int(form["expiry"]))
     elif form["expiry"] == "custom":
-        try:
-            data.expires_at = datetime.combine(datetime.strptime(form["expires_on"], "%Y-%m-%d").date(), time(23, 59, 59))
-        except ValueError:
-            raise ValidationError("shares.error.expiry_date")
+        data.expires_at = _end_of_day(form["expires_on"])
     if form["starts_on"]:
-        try:
-            data.starts_at = datetime.strptime(form["starts_on"], "%Y-%m-%dT%H:%M")
-        except ValueError:
-            raise ValidationError("shares.error.start_date")
+        data.starts_at = _start_time(form["starts_on"])
+    form["show_identity"] = request.form.get("show_identity") == "1"
     return data, form
 
 
 DEFAULT_FORM = {"label": "", "mode": "pin", "pin_strategy": "shared", "recipients": "", "viewing_mode": "preview",
                 "expiry": "30", "expires_on": "", "starts_on": "", "version_policy": "fixed", "slug": "",
                 "confirm_public": False, "notify_first": False, "watermark": False, "include_subfolders": False,
-                "max_opens": "", "allow_upload": False}
+                "max_opens": "", "allow_upload": False, "show_identity": True}
 
 
 def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
@@ -125,19 +135,19 @@ def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
         try:
             data, form = _parse_form()
             share, reveal = shares.create(g.user, cfg(), data, artifact=artifact, folder=folder)
+            share.show_identity = form["show_identity"]
             db.commit()
             invited = 0
             if request.form.get("send_invite") == "1" and share.mode in ("email", "email_pin") and mailer.available():
                 invited = send_invitations(share, note=request.form.get("invite_message", ""))
-            return render_template("admin/share_created.html", share=share, reveal=reveal, url=share_url(share),
-                                   back=back, created=True, invited=invited)
+            return _detail_page(share, reveal=reveal, created=True, invited=invited)
         except ValidationError as exc:
             db.rollback()
-            form = {**DEFAULT_FORM, **{k: request.form.get(k, "") for k in DEFAULT_FORM
-                                       if k not in ("confirm_public", "notify_first", "watermark", "include_subfolders", "allow_upload")},
-                    "notify_first": request.form.get("notify_first") == "1", "watermark": request.form.get("watermark") == "1",
-                    "include_subfolders": request.form.get("include_subfolders") == "1",
-                    "allow_upload": request.form.get("allow_upload") == "1"}
+            flags = ("confirm_public", "notify_first", "watermark", "include_subfolders", "allow_upload", "show_identity")
+            form = {**DEFAULT_FORM, **{k: request.form.get(k, "") for k in DEFAULT_FORM if k not in flags},
+                    **{k: request.form.get(k) == "1" for k in flags if k != "confirm_public"}}
+            if form["mode"] == "email" and request.form.get("also_pin") == "1":
+                form["mode"] = "email_pin"
             error = _t(exc.key, **exc.params)
     return render_template(
         "admin/share_form.html", target=target, is_folder=folder is not None, form=form, error=error, back=back,
@@ -159,37 +169,65 @@ def new_for_folder(folder_id: str):
     return _create(None, _folder(folder_id))
 
 
+# The filter chips on the links page. Each groups the states a link can be in.
+STATE_FILTERS = ("active", "scheduled", "ended", "revoked", "paused")
+
+
+def _filter_of(share: Share, state: str) -> str:
+    if state == "active" and share.max_opens and share.opens_used >= share.max_opens:
+        return "ended"   # the open limit is used up: it works no more, like an expired link
+    if state == "expired":
+        return "ended"
+    if state in ("suspended", "blocked", "unavailable"):
+        return "paused"
+    return state
+
+
 @bp.route("/shares")
 @login_required
 def index():
     rows = [(s, shares.state(s, cfg())) for s in shares.list_for(g.user)]
-    wanted = request.args.get("state", "")
     query = request.args.get("q", "").strip()
-    if wanted:
-        rows = [row for row in rows if row[1] == wanted]
     if query:
         needle = query.casefold()
         rows = [row for row in rows if needle in row[0].label.casefold()
                 or needle in (row[0].artifact or row[0].folder).name.casefold()]
-    # Counted after the search and state filter, so each chip says what clicking it would show.
-    counts = {"all": len(rows), **{name: sum(1 for row in rows if row[0].created_via == name) for name in shares.VIA}}
-    via = request.args.get("via", "")
-    via = via if via in shares.VIA else ""
-    if via:
-        rows = [row for row in rows if row[0].created_via == via]
+    # Counted after the search, so each chip says what clicking it would show.
+    groups = [_filter_of(share, state) for share, state in rows]
+    counts = {"all": len(rows), **{name: groups.count(name) for name in STATE_FILTERS}}
+    wanted = request.args.get("state", "")
+    if wanted in STATE_FILTERS:
+        rows = [row for row, group in zip(rows, groups) if group == wanted]
+    elif wanted:   # an exact state, as the overview links to
+        rows = [row for row in rows if row[1] == wanted]
     rows, page_no, pages = paginate(rows)
     return render_template("admin/shares.html", rows=rows, wanted=wanted, my_presets=presets.list_for(g.user),
                            preset_config=presets.config_of, page_no=page_no, pages=pages, query=query,
-                           via=via, counts=counts)
+                           counts=counts, filters=STATE_FILTERS)
+
+
+def _detail_page(share: Share, reveal: Optional[shares.Reveal] = None, created: bool = False, invited: int = 0):
+    """The link page. With `reveal` it also shows new PINs, on this one response only: they are
+    never put in a redirect, a cookie or the session."""
+    from .manage import _names, who
+
+    events = list(db.scalars(select(ActivityEvent).where(ActivityEvent.share_id == share.id)
+                             .order_by(ActivityEvent.occurred_at.desc(), ActivityEvent.id).limit(ACTIVITY_SHOWN)))
+    names = _names(events)
+    return render_template("admin/share_detail.html", share=share, state=shares.state(share, cfg()),
+                           url=share_url(share), recipient_active=shares.recipient_active,
+                           watermark=shares.watermark_on(share), mail_enabled=cfg().mail_enabled,
+                           reveal=reveal, created=created, invited=invited, events=events, names=names,
+                           who=lambda e: who(e, names), activity_shown=ACTIVITY_SHOWN)
+
+
+ACTIVITY_SHOWN = 20
 
 
 @bp.route("/shares/<share_id>")
 @login_required
 def detail(share_id: str):
-    share = _share(share_id)
-    return render_template("admin/share_detail.html", share=share, state=shares.state(share, cfg()),
-                           url=share_url(share), recipient_active=shares.recipient_active,
-                           watermark=shares.watermark_on(share), mail_enabled=cfg().mail_enabled)
+    return _detail_page(_share(share_id))
 
 
 @bp.route("/shares/<share_id>/duplicate", methods=["POST"])
@@ -199,9 +237,9 @@ def duplicate(share_id: str):
     here = url_for("shares.detail", share_id=share.id)
     try:
         copy, reveal = shares.duplicate(g.user, cfg(), share, confirm_public=request.form.get("confirm_public") == "1")
+        copy.show_identity = share.show_identity
         db.commit()
-        return render_template("admin/share_created.html", share=copy, reveal=reveal, url=share_url(copy),
-                               back=url_for("shares.detail", share_id=copy.id), created=True)
+        return _detail_page(copy, reveal=reveal, created=True)
     except ValidationError as exc:
         db.rollback()
         flash(_t(exc.key, **exc.params), "danger")
@@ -244,8 +282,11 @@ def preview_as_recipient(share_id: str):
         gate_step = "pin" if share.mode == "pin" else request.args.get("gate", "email")
         if gate_step not in ("pin", "email", "code"):
             gate_step = "email"
+        from .viewer import gate_identity
+
         return render_template("gate/gate.html", slug=share.slug, step=gate_step, error=None, mail_available=True,
                                needs_pin_after=share.mode == "email_pin", simulation=True, share_id=share.id,
+                               identity=gate_identity(share),
                                next_step={"email": "code", "code": "pin" if share.mode == "email_pin" else "viewer",
                                           "pin": "viewer"}[gate_step])
     if share.folder_id and not request.args.get("file"):
@@ -292,20 +333,16 @@ def edit(share_id: str):
         elif choice in EXPIRY_DAYS:
             data.expires_at = clock.now() + timedelta(days=int(choice))
         elif choice == "custom":
-            try:
-                data.expires_at = datetime.combine(datetime.strptime(form.get("expires_on", ""), "%Y-%m-%d").date(), time(23, 59, 59))
-            except ValueError:
-                raise ValidationError("shares.error.expiry_date")
+            data.expires_at = _end_of_day(form.get("expires_on", ""))
         if form.get("starts_on"):
-            try:
-                data.starts_at = datetime.strptime(form["starts_on"], "%Y-%m-%dT%H:%M")
-            except ValueError:
-                raise ValidationError("shares.error.start_date")
+            data.starts_at = _start_time(form["starts_on"])
         else:
             data.clear_start = True
         limit = _whole_number(form.get("max_opens", "").strip())
         data.max_opens, data.clear_max_opens = limit, limit is None
         shares.edit(g.user, share, data)
+        if share.mode != "public":   # a public link has no PIN page, so the form has no such box
+            share.show_identity = form.get("show_identity") == "1"
         db.commit()
         flash(_t("shares.saved"), "success")
     except ValidationError as exc:
@@ -330,8 +367,9 @@ def _clean_note(text: str) -> str:
 
 
 def send_invitations(share: Share, only=None, note: str = "") -> int:
-    """Email the link to listed recipients. The message never contains a PIN, the file
-    name or any content, and sending it grants nothing: only being on the list does.
+    """Email the link to listed recipients. The message never contains a PIN or any content.
+    It names the file only when the link shows the name on its PIN page too. Sending it
+    grants nothing: only being on the list does.
     `note` replaces the opening line with the sender's own words."""
     note = _clean_note(note)
     targets = shares.invitable(share, only)
@@ -352,14 +390,23 @@ def send_invitations(share: Share, only=None, note: str = "") -> int:
     for recipient in targets:
         recipient.invite_state = "queued"
     db.commit()
+    from .viewer import gate_identity
+
+    # The same words as the gate page: the site, the sender and, when the link shows it there, the name.
+    identity = gate_identity(share)
+    subject = (_t("mail.invite.subject_named", sender=g.user.name, name=identity["name"], site=g.site_name) if identity
+               else _t("mail.invite.subject", sender=g.user.name, site=g.site_name))
+    shared_line = (_t("gate.shared_title", sender=g.user.name, name=identity["name"]) if identity
+                   else _t("mail.invite.note_default", sender=g.user.name))
     for recipient in targets:
         rid = recipient.id
         mailer.send(
-            recipient.email_display, _t("mail.invite.subject", sender=g.user.name, site=g.site_name),
+            recipient.email_display, subject,
             _t("mail.invite.body_note" if note else "mail.invite.body", message=note, sender=g.user.name, url=url,
+               shared=shared_line,
                site=g.site_name, how=_t("mail.invite.how." + share.mode, sender=g.user.name)
                + ("\n" + _t("mail.invite.portal", login=cfg().app_url + url_for("auth.login")) if portal else ""),
-               expiry=share.expires_at.strftime("%Y-%m-%d") if share.expires_at else _t("expiry.never")),
+               expiry=timezones.stamp(share.expires_at, timezones.site_zone()) if share.expires_at else _t("expiry.never")),
             done=lambda ok, rid=rid: shares.mark_invited(rid, ok))
     if targets:
         audit.record("share.invited", share_id=share.id, artifact_id=share.artifact_id, metadata={"count": len(targets)})
@@ -403,15 +450,13 @@ def action(share_id: str, action: str):
         elif action == "rotate-pin":
             pin = shares.rotate_shared_pin(g.user, share)
             db.commit()
-            return render_template("admin/share_created.html", share=share, url=share_url(share), back=here,
-                                   reveal=shares.Reveal(shared_pin=pin), created=False)
+            return _detail_page(share, reveal=shares.Reveal(shared_pin=pin))
         elif action == "add-recipients":
             reveal = shares.add_recipients(g.user, cfg(), share, request.form.get("recipients", ""))
             db.commit()
-            if reveal.recipient_pins:
-                return render_template("admin/share_created.html", share=share, url=share_url(share), back=here,
-                                       reveal=reveal, created=False)
             flash(_t("shares.recipients_added"), "success")
+            if reveal.recipient_pins:
+                return _detail_page(share, reveal=reveal)
         else:
             abort(404)
         db.commit()
@@ -435,17 +480,13 @@ def recipient_action(share_id: str, recipient_id: str, action: str):
             flash(_t("shares.recipient_revoked", name=recipient.label), "success")
         elif action == "expiry":
             raw = request.form.get("expires_on", "").strip()
-            try:
-                when = datetime.combine(datetime.strptime(raw, "%Y-%m-%d").date(), time(23, 59, 59)) if raw else None
-            except ValueError:
-                raise ValidationError("shares.error.expiry_date")
+            when = _end_of_day(raw) if raw else None
             shares.set_recipient_expiry(g.user, share, recipient, when)
             flash(_t("shares.recipient_expiry_saved", name=recipient.label), "success")
         elif action == "rotate-pin":
             pin = shares.rotate_recipient_pin(g.user, cfg(), share, recipient)
             db.commit()
-            return render_template("admin/share_created.html", share=share, url=share_url(share), back=here,
-                                   reveal=shares.Reveal(recipient_pins=[(recipient.label, pin)]), created=False)
+            return _detail_page(share, reveal=shares.Reveal(recipient_pins=[(recipient.label, pin)]))
         else:
             abort(404)
         db.commit()

@@ -42,7 +42,7 @@ mcp = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.8"]
 
 [build-system]
 requires = ["hatchling"]
@@ -53,3 +53,20 @@ packages = ["easyshare"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Code checker. Run it with `uv run ruff check`. It reports unused imports, undefined
+# names and unsorted imports. Line length is not checked: the code uses long lines.
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+extend-exclude = ["easyshare/static"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E501", "E731"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests import fixtures from each other; the checker sees those as unused or redefined.
+"tests/*" = ["F401", "F811", "I001"]
+# Alembic writes new migrations with its own import order.
+"migrations/*" = ["I001"]

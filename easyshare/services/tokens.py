@@ -55,6 +55,18 @@ def revoke(user: User, token_id: str) -> bool:
     return True
 
 
+def revoke_all_tokens(user: User, reason: str = "manual") -> int:
+    """Revoke every live API token of an account. Called whenever the account's credentials
+    or role change (password changed or reset, second factor turned off, role changed), so a
+    token made under the old credentials does not outlive them. Returns how many were revoked."""
+    live = list(db.scalars(select(ApiToken).where(ApiToken.user_id == user.id, ApiToken.revoked_at.is_(None))))
+    now = clock.now()
+    for token in live:
+        token.revoked_at = now
+        audit.record("token.revoked", actor_user_id=user.id, metadata={"token": token.id, "reason": reason})
+    return len(live)
+
+
 def authenticate(raw: str) -> Optional[ApiToken]:
     """Return the live token for a bearer value, or None. Suspended accounts lose API access."""
     if not raw.startswith(PREFIX) or len(raw) > 200:

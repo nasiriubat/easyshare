@@ -201,8 +201,9 @@ def test_overview_is_an_action_centre_scoped_to_the_user(app, cfg, browser, owne
         assert theirs["files"] == 0 and theirs["opens_week"] == 0 and theirs["top"] == [] and theirs["recent"] == [] and "users" not in theirs
     page = browser.get("/admin/").get_data(as_text=True)
     assert "Needs your attention" in page and "Links ending within 7 days: 1" in page and "Files with a draft waiting to be published: 1" in page
-    assert "Two-factor verification is off" in page and "Recent files" in page and 'class="recent-card"' in page
-    assert 'class="count-grid"' in page and "Documents" in page and "This week" in page and "Popular" in page and "<svg class=\"chart\"" not in page and "style=" not in page
+    assert "Two-factor verification is off" in page and "Recent files" in page and 'class="recent-list"' in page
+    assert 'class="count-grid"' not in page and "Paste HTML" not in page, "no file-count cards and no paste tile"
+    assert "This week" in page and "Popular" in page and "<svg class=\"chart\"" not in page and "style=" not in page
     pub_page = Browser(app)
     pub_page.login("pub@example.com")
     quiet = pub_page.get("/admin/").get_data(as_text=True)
@@ -255,7 +256,7 @@ def test_lists_are_paged_on_the_server_and_have_action_buttons(app, cfg, browser
     browser.login("owner@example.com")
     first = browser.get("/admin/users").get_data(as_text=True)
     assert first.count("<tr>") - 1 == 25 and "Page 1 of 2" in first
-    assert 'aria-label="Edit"' in first and 'aria-label="Suspend"' in first and 'aria-label="Create reset link"' in first
+    assert 'aria-label="Edit user00"' in first and "Suspend</button>" in first and "Create reset link</button>" in first
     second = browser.get("/admin/users?page=2").get_data(as_text=True)
     assert second.count("<tr>") - 1 == 3 and "Page 2 of 2" in second
     assert "Page 1 of 1" not in browser.get("/admin/users?q=user01").get_data(as_text=True)
@@ -265,12 +266,16 @@ def test_lists_are_paged_on_the_server_and_have_action_buttons(app, cfg, browser
     for index in range(26):
         api.post(f"/files/{fid}/shares", json={"label": f"Link {index}", "mode": "pin", "pin_strategy": "shared"})
     links = browser.get("/admin/shares").get_data(as_text=True)
-    assert "Page 1 of 2" in links and "<span>Copy link</span>" in links and "</svg>Revoke</button>" in links, \
+    assert "Page 1 of 2" in links and "<span>Copy link</span>" in links and "<span>Manage link</span>" in links, \
         "the two main row actions carry their name"
+    assert 'dropdown-divider"></div>' in links and "dropdown-item-danger" in links and "</svg>Revoke link</button>" in links, \
+        "Revoke sits in the row's More menu, after a divider"
     assert "Not opened yet" in links
     files = browser.get("/admin/files/").get_data(as_text=True)
     assert "</svg>Share</a>" in files, "sharing is a named button on every published file row"
-    assert 'aria-label="Move to trash"' in files and 'aria-label="Download original"' in files and 'aria-label="Preview"' in files
+    assert "Move to trash</button>" in files and "Download original</a>" in files and "Preview</a>" in files, \
+        "the other actions sit in a labelled More menu"
+    assert 'aria-label="More actions for ' in files
 
 
 def test_messages_are_toasts(app, browser, owner):
@@ -324,7 +329,7 @@ def test_links_can_be_searched_and_personal_pin_links_say_so(app, cfg, browser, 
     assert "People with a personal PIN" in everything and "Anyone with the PIN" in everything
     detail = browser.get(f"/admin/shares/{personal_id}").get_data(as_text=True)
     assert "People with a personal PIN" in detail and "Anyone with the PIN" not in detail
-    assert "File or folder" in detail and ">Invitation<" not in detail, "invitations only apply to email links"
+    assert 'class="link-meta"' in detail and ">Invitation<" not in detail, "invitations only apply to email links"
 
 
 def test_activity_shows_plain_reasons(app, cfg, browser, published):

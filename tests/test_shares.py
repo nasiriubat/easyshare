@@ -55,7 +55,8 @@ def published(app, browser, owner):
     return aid
 
 
-def make_share(app, cfg, aid=None, folder_id=None, user_email="owner@example.com", **kw):
+def make_share(app, cfg, aid=None, folder_id=None, user_email="owner@example.com", show_identity=True, **kw):
+    """show_identity=False: the PIN and email pages say only "Protected content"."""
     kw.setdefault("label", "Test link")
     kw.setdefault("mode", "pin")
     if kw["mode"] in ("pin", "email_pin"):
@@ -67,6 +68,7 @@ def make_share(app, cfg, aid=None, folder_id=None, user_email="owner@example.com
         share, reveal = shares.create(actor, cfg, shares.ShareInput(**kw),
                                       artifact=db.get(Artifact, aid) if aid else None,
                                       folder=db.get(Folder, folder_id) if folder_id else None)
+        share.show_identity = show_identity
         db.commit()
         return share.id, share.slug, reveal
 
@@ -125,7 +127,7 @@ def test_draft_file_cannot_be_shared(app, cfg, folder):
 
 def test_upload_into_a_shared_folder_stays_a_draft(app, cfg, browser, folder):
     """Publishing would add the file to the folder's link, so that stays the owner's decision."""
-    _sid, slug, reveal = make_share(app, cfg, folder_id=folder["folder"], label="Folder link")
+    _sid, slug, reveal = make_share(app, cfg, folder_id=folder["folder"], label="Folder link", show_identity=False)
     response = upload(browser, "late.html", b"<h1>LATE</h1>", folder_id=folder["folder"])
     aid = artifact_id(response)
     with app.app_context():
@@ -368,6 +370,9 @@ def test_public_policy_and_restricted_files(app, cfg, browser, published):
 
 def test_gate_shows_no_metadata_and_blocks_everything_before_auth(app, cfg, published, content):
     sid, slug, _ = make_share(app, cfg, published, label="Board pack for Acme")
+    with app.app_context():
+        db.get(Share, sid).show_identity = False   # the owner chose "Protected content" only
+        db.commit()
     visitor = Browser(app)
     response = visitor.get(f"/s/{slug}")
     html = response.get_data(as_text=True)
@@ -394,7 +399,7 @@ def test_unavailable_links_all_look_the_same(app, cfg, browser, published):
 # --- PIN ---------------------------------------------------------------------------------
 
 def test_shared_pin(app, cfg, published, content):
-    _sid, slug, reveal = make_share(app, cfg, published)
+    _sid, slug, reveal = make_share(app, cfg, published, show_identity=False)
     visitor = Browser(app)
     wrong = enter_pin(visitor, slug, "00000000")
     assert wrong.status_code == 401 and "CONFIDENTIAL" not in wrong.get_data(as_text=True)
@@ -409,7 +414,7 @@ def test_shared_pin(app, cfg, published, content):
 
 
 def test_pin_guessing_is_rate_limited(app, cfg, published):
-    _sid, slug, reveal = make_share(app, cfg, published)
+    _sid, slug, reveal = make_share(app, cfg, published, show_identity=False)
     attacker = Browser(app)
     for _ in range(5):
         assert enter_pin(attacker, slug, "11111111").status_code == 401
@@ -436,7 +441,7 @@ def test_personal_pins_are_attributed_and_revocable_one_by_one(app, cfg, browser
     assert "not verified" in browser.get(f"/admin/shares/{sid}").get_data(as_text=True)
 
     browser.post(f"/admin/shares/{sid}/recipients/{anna_id}/revoke", form_page=f"/admin/shares/{sid}")
-    assert "Protected content" in open_link(anna, slug).get_data(as_text=True), "open session ends on revoke"
+    assert 'class="gate-title' in open_link(anna, slug).get_data(as_text=True), "open session ends on revoke"
     assert enter_pin(Browser(app), slug, pins["Anna"]).status_code == 401
     assert "Q3 board pack" in open_link(ben, slug).get_data(as_text=True), "other grants are unaffected"
 
@@ -448,7 +453,7 @@ def test_rotating_a_pin_ends_old_access(app, cfg, browser, published):
     response = browser.post(f"/admin/shares/{sid}/rotate-pin", form_page=f"/admin/shares/{sid}")
     new_pin = re.search(r'id="shared-pin" value="(\d{8})"', response.get_data(as_text=True)).group(1)
     assert new_pin != reveal.shared_pin
-    assert "Protected content" in open_link(visitor, slug).get_data(as_text=True)
+    assert 'class="gate-title' in open_link(visitor, slug).get_data(as_text=True)
     assert enter_pin(Browser(app), slug, reveal.shared_pin).status_code == 401
     assert enter_pin(Browser(app), slug, new_pin).status_code == 302
 
@@ -464,7 +469,7 @@ def enter_code(visitor, slug, code):
 
 
 def test_email_code_grants_verified_access(app, cfg, published, outbox, content):
-    _sid, slug, _ = make_share(app, cfg, published, mode="email", recipients="Anna@Example.com")
+    _sid, slug, _ = make_share(app, cfg, published, mode="email", recipients="Anna@Example.com", show_identity=False)
     visitor = Browser(app)
     page = request_code(visitor, slug, " anna@example.COM ")
     assert "code is on its way" in page.get_data(as_text=True)
@@ -485,7 +490,7 @@ def test_email_code_grants_verified_access(app, cfg, published, outbox, content)
 
 
 def test_unlisted_email_gets_the_same_answer_and_no_mail(app, cfg, published, outbox):
-    _sid, slug, _ = make_share(app, cfg, published, mode="email", recipients="anna@example.com")
+    _sid, slug, _ = make_share(app, cfg, published, mode="email", recipients="anna@example.com", show_identity=False)
     listed, stranger = Browser(app), Browser(app)
     a = request_code(listed, slug, "anna@example.com")
     b = request_code(stranger, slug, "mallory@example.com")
@@ -538,7 +543,7 @@ def test_code_expiry_replay_resend_and_attempt_cap(app, cfg, published, outbox):
 
 
 def test_stranger_cannot_cancel_someones_pending_code(app, cfg, published, outbox):
-    _sid, slug, _ = make_share(app, cfg, published, mode="email", recipients="anna@example.com")
+    _sid, slug, _ = make_share(app, cfg, published, mode="email", recipients="anna@example.com", show_identity=False)
     anna = Browser(app)
     request_code(anna, slug, "anna@example.com")
     annas_code = code_from(outbox)
@@ -559,11 +564,11 @@ def test_code_from_one_link_does_not_open_another(app, cfg, published, outbox):
     request_code(visitor, slug_b, "mallory@example.com")
     assert enter_code(visitor, slug_b, code).status_code == 401
     assert enter_code(visitor, slug_a, code).status_code == 302
-    assert "Protected content" in open_link(visitor, slug_b).get_data(as_text=True), "a session is for one link only"
+    assert 'class="gate-title' in open_link(visitor, slug_b).get_data(as_text=True), "a session is for one link only"
 
 
 def test_email_plus_pin_needs_both_for_the_same_person(app, cfg, published, outbox):
-    _sid, slug, reveal = make_share(app, cfg, published, mode="email_pin", pin_strategy="individual",
+    _sid, slug, reveal = make_share(app, cfg, published, mode="email_pin", pin_strategy="individual", show_identity=False,
                                     recipients="anna@example.com\nben@example.com")
     pins = dict(reveal.recipient_pins)
     visitor = Browser(app)
@@ -612,14 +617,14 @@ def test_recipient_expiry_is_independent(app, cfg, published):
     enter_pin(anna_browser, slug, pins["Anna"])
     start = clock.now()
     clock.set_clock(lambda: start + timedelta(hours=1, minutes=1))
-    assert "Protected content" in open_link(anna_browser, slug).get_data(as_text=True)
+    assert 'class="gate-title' in open_link(anna_browser, slug).get_data(as_text=True)
     assert enter_pin(Browser(app), slug, pins["Anna"]).status_code == 401
     assert enter_pin(Browser(app), slug, pins["Ben"]).status_code == 302
 
 
 @pytest.mark.parametrize("how", ["revoke", "rotate-url", "suspend", "logout"])
 def test_access_ends_on_the_next_request(app, cfg, browser, published, content, how):
-    sid, slug, reveal = make_share(app, cfg, published, viewing_mode="preview_download")
+    sid, slug, reveal = make_share(app, cfg, published, viewing_mode="preview_download", show_identity=False)
     visitor = Browser(app)
     enter_pin(visitor, slug, reveal.shared_pin)
     path = frame_path(open_link(visitor, slug).get_data(as_text=True))
@@ -766,7 +771,7 @@ def folder(app, cfg, browser, owner):
 
 
 def test_folder_link_lists_only_published_files_after_auth(app, cfg, folder, content):
-    _sid, slug, reveal = make_share(app, cfg, folder_id=folder["folder"], label="Folder link")
+    _sid, slug, reveal = make_share(app, cfg, folder_id=folder["folder"], label="Folder link", show_identity=False)
     visitor = Browser(app)
     gate = visitor.get(f"/s/{slug}").get_data(as_text=True)
     assert "Client pack" not in gate and "inside" not in gate

@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import os
 import sys
 
@@ -120,7 +121,7 @@ def test_local_files_only_from_the_allowed_folder(app, agent, tmp_path):
     with pytest.raises(mcp.EasyShareError) as error:
         mcp.upload_artifact(off, "report.html")
     assert error.value.code == "local_files_off"
-    assert "url" not in " ".join(p for f in mcp.TOOLS for p in f.__code__.co_varnames[:f.__code__.co_argcount]), \
+    assert "url" not in " ".join(p for f in mcp.TOOLS for p in inspect.signature(f).parameters), \
         "no tool takes a URL to fetch"
 
 
@@ -207,11 +208,9 @@ def test_links_remember_where_they_were_made_and_the_list_filters_on_it(app, cfg
     browser.login("owner@example.com")
     everything = browser.get("/admin/shares").get_data(as_text=True)
     assert all(name in everything for name in ("Made in the app", "Made by a script", "Made by an agent"))
-    for via, shown, hidden in (("app", "Made in the app", "Made by an agent"), ("mcp", "Made by an agent", "Made by a script"),
-                               ("api", "Made by a script", "Made in the app")):
-        page = browser.get(f"/admin/shares?via={via}").get_data(as_text=True)
-        assert shown in page and hidden not in page, via
-        assert f'via={via}" aria-current="true"' in page
-    assert "Made in the app" in browser.get("/admin/shares?via=nonsense").get_data(as_text=True)
-    searched = browser.get("/admin/shares?q=script&via=api").get_data(as_text=True)
+    assert "made with API" in everything and "made with MCP" in everything, "where a link was made stays as a note"
+    # The list filters on state (Active, Scheduled, Ended, Revoked), not on where a link was made.
+    assert "?via=" not in everything and 'href="/admin/shares?state=active"' in everything
+    assert "Made in the app" in browser.get("/admin/shares?via=api").get_data(as_text=True), "the old filter is ignored"
+    searched = browser.get("/admin/shares?q=script").get_data(as_text=True)
     assert "Made by a script" in searched and "Copy of" not in searched

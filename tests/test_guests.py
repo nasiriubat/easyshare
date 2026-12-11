@@ -251,7 +251,6 @@ def test_admin_adds_a_guest_and_later_lets_them_upload(app, cfg, outbox, browser
 def test_account_with_files_cannot_become_a_guest(app, published, owner, make_user):
     make_user("admin@example.com", role="admin")
     with app.app_context():
-        boss = user_by(app, "admin@example.com")
         target = db.merge(make_user("pub@example.com"))
         artifact = db.get(Artifact, published)
         artifact.owner_id = target.id

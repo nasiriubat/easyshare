@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from datetime import datetime, timedelta
 
 import yaml
@@ -49,6 +50,18 @@ def api_page():
 @bp.route("/api/tokens", methods=["POST"])
 @login_required
 def api_token_create():
+    # A token acts for the account without a browser session, so making one asks for the
+    # password again (and a current code with two-factor sign-in). An account without a
+    # password (made by an admin or the API and never set up) sets one first.
+    from .admin import _reauth
+
+    if not g.user.password_hash:
+        return _api_page(error=_t("tokens.error.no_password"), status=422)
+    code = request.form.get("code", "").strip() if g.user.totp_enabled else None
+    if not _reauth(request.form.get("current_password", ""), code):
+        db.commit()
+        return _api_page(error=_t("tokens.error.reauth_totp" if g.user.totp_enabled else "tokens.error.reauth"),
+                         status=403)
     try:
         days = int(request.form.get("days", tokens.DEFAULT_DAYS))
     except ValueError:
@@ -60,6 +73,15 @@ def api_token_create():
     except ValidationError as exc:
         db.rollback()
         return _api_page(error=_t(exc.key, **exc.params), status=422)
+
+
+@bp.route("/api/tokens/revoke-all", methods=["POST"])
+@login_required
+def api_token_revoke_all():
+    count = tokens.revoke_all_tokens(g.user, "manual")
+    db.commit()
+    flash(_t("tokens.revoked_all", count=count), "success")
+    return redirect(request.form.get("next") if request.form.get("next") == url_for("admin.profile") else url_for("manage.api_page"))
 
 
 @bp.route("/api/tokens/<token_id>/revoke", methods=["POST"])
@@ -102,14 +124,67 @@ def trash():
     return render_template("admin/trash.html", files=rows, page_no=page_no, pages=pages)
 
 
+UNDO_WINDOW = timedelta(minutes=15)
+UNDO_MAX = 50   # file IDs travel in the signed flash cookie; keep it small
+
+
+def _undo_flash(message: str, artifacts_moved: list[Artifact]) -> None:
+    """A toast with an Undo button for files just moved to the trash. Where each file was is
+    noted in the activity log, so Undo can put it back in its folder."""
+    ids = [a.id for a in artifacts_moved]
+    flash(message, "undo:" + ",".join(ids) if 0 < len(ids) <= UNDO_MAX else "success")
+
+
+def _trash(artifact: Artifact) -> int:
+    """Move one file to the trash, remembering its folder for Undo."""
+    folder_id = artifact.folder_id
+    revoked = artifacts.trash(g.user, artifact)
+    if folder_id:
+        audit.record("artifact.trashed_from", actor_user_id=g.user.id, artifact_id=artifact.id,
+                     metadata={"folder_id": folder_id})
+    return revoked
+
+
+def _undo_trash(artifact: Artifact) -> None:
+    """Take a file back out of the trash as it was: in its folder, with the links the trash
+    revoked. Only right after the move (UNDO_WINDOW); later, a restore is a plain restore."""
+    from ..models import Share
+
+    moved_at = artifact.trashed_at
+    artifacts.restore(g.user, artifact)
+    if moved_at is None or clock.now() - moved_at > UNDO_WINDOW:
+        return
+    note = db.scalar(select(ActivityEvent).where(
+        ActivityEvent.artifact_id == artifact.id, ActivityEvent.event_type == "artifact.trashed_from",
+        ActivityEvent.occurred_at >= moved_at).order_by(ActivityEvent.occurred_at.desc()))
+    folder_id = json.loads(note.metadata_json or "{}").get("folder_id") if note is not None else None
+    folder = folders.get_for(g.user, folder_id) if folder_id else None
+    if folder is not None:
+        with db.begin_nested():
+            # Putting it back where it was a minute ago is not a new public act.
+            folders.move(g.user, cfg(), artifact, folder, confirm_public=True)
+    # The links the trash revoked carry the same moment as the file's trash time.
+    for share in db.scalars(select(Share).where(Share.artifact_id == artifact.id, Share.revoked_at == moved_at)):
+        try:
+            with db.begin_nested():
+                shares.restore(g.user, cfg(), share, confirm_public=True)
+        except ValidationError:
+            pass   # for example public links were switched off meanwhile: that link stays revoked
+
+
 @bp.route("/files/<artifact_id>/trash", methods=["POST"])
 @login_required
 def trash_file(artifact_id: str):
+    """Move a file to the trash at once, without asking. The toast offers Undo."""
     artifact = _artifact(artifact_id, trashed=False)
-    revoked = artifacts.trash(g.user, artifact)
+    revoked = _trash(artifact)
     db.commit()
-    flash(_t("trash.moved", name=artifact.name, count=revoked), "success")
-    return redirect(url_for("files.index"))
+    _undo_flash(_t("trash.moved", name=artifact.name, count=revoked), [artifact])
+    back = _back(url_for("files.index"))
+    # The file's own page is gone with it; land on the list instead.
+    if back.startswith(url_for("files.detail", artifact_id=artifact.id)):
+        back = url_for("files.index")
+    return redirect(back)
 
 
 @bp.route("/trash/<artifact_id>/<any(restore, purge):action>", methods=["POST"])
@@ -118,6 +193,11 @@ def trash_action(artifact_id: str, action: str):
     artifact = _artifact(artifact_id, trashed=True)
     name = artifact.name
     if action == "restore":
+        if request.form.get("undo") == "1":
+            _undo_trash(artifact)
+            db.commit()
+            flash(_t("trash.undone", name=name), "success")
+            return redirect(_back(url_for("files.detail", artifact_id=artifact.id)))
         artifacts.restore(g.user, artifact)
         db.commit()
         flash(_t("trash.restored", name=name), "success")
@@ -126,6 +206,22 @@ def trash_action(artifact_id: str, action: str):
     db.commit()
     flash(_t("trash.purged", name=name), "success")
     return redirect(url_for("manage.trash"))
+
+
+@bp.route("/trash/undo", methods=["POST"])
+@login_required
+def trash_undo():
+    """Undo a bulk move to the trash: every file named comes back as it was."""
+    done = 0
+    for artifact_id in request.form.getlist("ids")[:UNDO_MAX]:
+        artifact = artifacts.get_for(g.user, artifact_id)
+        if artifact is None or artifact.trashed_at is None:
+            continue
+        _undo_trash(artifact)
+        done += 1
+    db.commit()
+    flash(_t("trash.undone_many", count=done), "success")
+    return redirect(_back(url_for("files.index")))
 
 
 @bp.route("/folders/<folder_id>/delete", methods=["POST"])
@@ -194,6 +290,7 @@ def bulk():
             abort(404)
     new_tag = " ".join(request.form.get("tag", "").split())
     done = skipped = 0
+    trashed: list[Artifact] = []
     for artifact_id in ids:
         artifact = artifacts.get_for(g.user, artifact_id)
         if artifact is None or artifact.trashed_at is not None:
@@ -210,12 +307,16 @@ def bulk():
                         raise ValidationError("tags.error.empty")
                     artifacts.set_tags(g.user, artifact, [t.name for t in artifact.tags] + [new_tag])
                 else:
-                    artifacts.trash(g.user, artifact)
+                    _trash(artifact)
+                    trashed.append(artifact)
             done += 1
         except (ValidationError, PermissionDenied):
             skipped += 1
     db.commit()
-    flash(_t("bulk.result", done=done, skipped=skipped), "success" if not skipped else "warning")
+    if trashed and not skipped:
+        _undo_flash(_t("bulk.trashed", count=done), trashed)
+    else:
+        flash(_t("bulk.result", done=done, skipped=skipped), "success" if not skipped else "warning")
     return redirect(back)
 
 
@@ -368,7 +469,25 @@ def error_log():
     except ValueError:
         page_no = 1
     return render_template("admin/errors.html", rows=errors.recent(PAGE_SIZE, (page_no - 1) * PAGE_SIZE), total=total,
-                           page_no=page_no, pages=pages)
+                           page_no=page_no, pages=pages, next_steps=_next_steps())
+
+
+DOCS = "https://github.com/nasiriubat/easyshare/blob/main/docs/"
+
+
+def _next_steps() -> dict[str, str]:
+    """For each kind of error, where to go to fix it. Settings links only for the owner,
+    who is the one who can change them."""
+    owner = g.user.role == "owner"
+    settings_page = url_for("settings.page")
+    return {
+        "mail": settings_page + "#email" if owner else DOCS + "deployment.md",
+        "webhook": settings_page + "#integrations" if owner else DOCS + "deployment.md",
+        "preview": DOCS + "deployment.md#word-document-previews-optional",
+        "worker": DOCS + "deployment.md#word-document-previews-optional",
+        "app": settings_page + "#system" if owner else DOCS + "update.md",
+        "content": DOCS + "deployment.md",
+    }
 
 
 @bp.route("/errors/clear", methods=["POST"])

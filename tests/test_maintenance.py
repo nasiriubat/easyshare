@@ -1,12 +1,15 @@
 import io
 import shutil
+import subprocess
 import tarfile
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 from sqlalchemy import select
 
-from easyshare import clock, create_app, migrate
+from easyshare import cli, clock, create_app, migrate
 from easyshare.content import create_content_app
 from easyshare.db import db
 from easyshare.models import ActivityEvent, Artifact, Session
@@ -105,3 +108,62 @@ def test_damaged_or_hostile_backup_is_refused(app, cfg, tmp_path):
         maintenance.restore(cfg, escape)
     assert not (cfg.data_dir.parent / "outside.txt").exists() and not (tmp_path / "outside.txt").exists()
     assert not cfg.db_path.exists(), "nothing was restored from a bad archive"
+
+
+class FakeRun:
+    """Stands in for subprocess.run: records each command, and makes a real backup for `backup`."""
+
+    def __init__(self, cfg, fail=()):
+        self.cfg, self.fail, self.calls = cfg, fail, []
+
+    def __call__(self, command, **kwargs):
+        self.calls.append(command)
+        if "backup" in command:
+            maintenance.backup(self.cfg, Path(command[-1]))
+        if command[:2] == ["git", "rev-parse"]:
+            return subprocess.CompletedProcess(command, 0, stdout="abc123\n")
+        return subprocess.CompletedProcess(command, 1 if any(word in command for word in self.fail) else 0)
+
+
+def test_upgrade_outside_git_backs_up_migrates_and_only_prints_the_restart(app, cfg, tmp_path, monkeypatch):
+    run = FakeRun(cfg)
+    monkeypatch.setattr(cli, "load_config", lambda: cfg)
+    monkeypatch.setattr(cli, "INSTALL_DIR", tmp_path)          # no .git here
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    result = CliRunner().invoke(cli.main, ["upgrade"])
+    assert result.exit_code == 0, result.output
+    assert [c[-1] if c[-1] in ("migrate", "doctor") else c[-3] for c in run.calls] == ["backup", "migrate", "doctor"]
+    assert len(list((cfg.data_dir / "backups").glob("easyshare-backup-*.tar.gz"))) == 1
+    assert "not a git checkout" in result.output and "uv was not found" in result.output
+    assert "sudo systemctl restart easyshare-web easyshare-content" in result.output and "Not done" in result.output
+
+    run.calls.clear()
+    assert CliRunner().invoke(cli.main, ["upgrade", "--restart", "--backup-dir", str(tmp_path / "b")]).exit_code == 0
+    assert ["systemctl", "restart", "easyshare-web", "easyshare-content"] in run.calls
+    assert list((tmp_path / "b").glob("*.tar.gz"))
+
+
+def test_upgrade_in_a_checkout_pulls_and_says_how_to_go_back_when_the_database_fails(app, cfg, tmp_path, monkeypatch):
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "uv.lock").touch()
+    monkeypatch.setattr(cli, "load_config", lambda: cfg)
+    monkeypatch.setattr(cli, "INSTALL_DIR", tmp_path)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    run = FakeRun(cfg, fail=("migrate",))
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    result = CliRunner().invoke(cli.main, ["upgrade", "--restart"])
+    assert result.exit_code == 1
+    assert ["git", "pull", "--ff-only"] in run.calls and ["uv", "sync", "--frozen", "--no-dev"] in run.calls
+    archive = next((cfg.data_dir / "backups").glob("*.tar.gz"))
+    assert f"easyshare restore {archive} --force --yes" in result.output and "git checkout abc123" in result.output
+    assert not any("systemctl" in c or "doctor" in c for c in run.calls), "nothing is restarted after a failed upgrade"
+
+    later = clock.now() + timedelta(minutes=1)       # backups are named to the second
+    clock.set_clock(lambda: later)
+    run = FakeRun(cfg, fail=("pull",))
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    result = CliRunner().invoke(cli.main, ["upgrade"])
+    assert result.exit_code == 1 and "were not changed" in result.output
+    assert not any("uv" in c or "migrate" in c for c in run.calls), "a failed pull stops the upgrade"

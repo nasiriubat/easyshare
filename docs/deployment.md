@@ -1,58 +1,18 @@
-# Deploying Easy Share
+# Running Easy Share on a server
 
 Easy Share runs as two small containers built from one image: `web` (the application) and
 `content` (the separate address that serves uploaded files). A one-shot `setup` container
 runs first on every start: it upgrades the database, removes expired data and, on the
 first start, creates the administrator from `.env`. All data lives in one Docker volume.
 
-## What you need
+This page explains the running system. Each job has its own short page:
 
-- A Linux server with Docker and the Compose plugin, and ports 80 and 443 open.
-- **Two host names** pointing at the server: one for the application and one for uploaded
-  content, for example `share.example.org` and `share-content.example.net`. They must be
-  different. Two different domains isolate best; two subdomains of one domain also work.
-
-Two names are required because uploaded HTML must never be served from the address you
-sign in on. Easy Share refuses to start if they are the same.
-
-## Steps
-
-```sh
-git clone https://github.com/nasiriubat/easyshare.git && cd easyshare
-cp .env.example .env
-```
-
-Edit `.env`:
-
-```sh
-EASYSHARE_APP_URL=https://share.example.org
-EASYSHARE_CONTENT_URL=https://share-content.example.net
-EASYSHARE_DEV=0
-EASYSHARE_ADMIN_EMAIL=you@example.org
-EASYSHARE_ADMIN_PASSWORD=<a password of 12 or more characters>
-```
-
-Leave the three `EASYSHARE_..._KEY` / `PEPPER` lines empty; they are generated on first
-start and stored in the data volume. Then:
-
-```sh
-docker compose -f compose.prod.yaml up -d --build
-docker compose -f compose.prod.yaml logs setup      # should end with "Owner ... created from .env"
-docker compose -f compose.prod.yaml run --rm web easyshare doctor
-```
-
-Open your application address and sign in. Caddy obtains and renews the HTTPS
-certificates by itself; the first request can take a few seconds.
-
-After the first start you can remove `EASYSHARE_ADMIN_PASSWORD` from `.env`. It is only
-read when no administrator exists; change the password inside Easy Share (Profile).
-
-## Trying the production setup on your own machine first
-
-You can run the same stack locally: any name ending in `.localhost` points at your own
-machine, and Caddy issues its own certificate for it (your browser will warn about it).
-Set `EASYSHARE_APP_URL=https://app.localhost` and
-`EASYSHARE_CONTENT_URL=https://content.localhost` in `.env` and start it as above.
+| Job | Page |
+|---|---|
+| Install with Docker | [install.md](install.md) |
+| Install without Docker | [manual-install.md](manual-install.md) |
+| Update | [update.md](update.md) |
+| Back up and restore | [backup-restore.md](backup-restore.md) |
 
 ## What is exposed
 
@@ -118,49 +78,6 @@ removed on every start. For a server that stays up for months, run it daily from
 0 4 * * * cd /path/to/easyshare && docker compose -f compose.prod.yaml run --rm web easyshare cleanup
 ```
 
-## Upgrading
-
-```sh
-docker compose -f compose.prod.yaml run --rm web easyshare backup --out /data/backups
-git pull
-docker compose -f compose.prod.yaml up -d --build
-```
-
-The `setup` container upgrades the database before the new version starts.
-
-## Backup and restore
-
-```sh
-# writes /data/backups/easyshare-backup-<date>.tar.gz inside the volume
-docker compose -f compose.prod.yaml run --rm web easyshare backup --out /data/backups
-
-# copy it off the server
-docker compose -f compose.prod.yaml cp web:/data/backups ./backups
-```
-
-The archive contains the database and every uploaded file, with checksums. It does **not**
-contain the secret keys. Save them once, somewhere private:
-
-```sh
-docker compose -f compose.prod.yaml run --rm web cat /data/easyshare.env
-```
-
-(If you filled the keys into `.env` yourself, back up `.env` instead.) Without the same
-keys a restored install cannot verify PINs or read stored two-factor secrets.
-
-To restore on a fresh server: set up `.env` as above, put the saved keys into `.env`,
-then:
-
-```sh
-docker compose -f compose.prod.yaml run --rm setup                       # creates the volume
-docker compose -f compose.prod.yaml cp ./easyshare-backup.tar.gz web:/data/restore.tar.gz
-docker compose -f compose.prod.yaml run --rm web easyshare restore /data/restore.tar.gz --force --yes
-docker compose -f compose.prod.yaml up -d
-```
-
-Links and sessions that existed at backup time are active again after a restore; review
-them.
-
 ## Locked out
 
 ```sh
@@ -169,23 +86,6 @@ docker compose -f compose.prod.yaml run --rm web easyshare user recover --email 
 
 prints a one-time password reset link. Add `--disable-two-factor` if the authenticator
 is lost. This needs shell access to the server, which is the point.
-
-## Running it locally
-
-`docker compose up -d --build` (without `-f`) runs the same image over plain http on
-`localhost:8000`, bound to this machine only. Use it for trying things out.
-
-If Docker reports "all predefined address pools have been fully subnetted", it has run
-out of network ranges because of unused networks from other projects. Run
-`docker network prune`, or create `compose.override.yaml`:
-
-```yaml
-networks:
-  default:
-    ipam:
-      config:
-        - subnet: 10.213.77.0/24
-```
 
 ## Limits
 

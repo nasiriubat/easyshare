@@ -33,7 +33,7 @@ def test_settings_are_owner_only_and_languages_owner_and_admin(app, browser, own
     admin, pub = Browser(app), Browser(app)
     admin.login("admin@example.com")
     pub.login("pub@example.com")
-    for user, settings_status, languages_status in ((admin, 403, 200), (pub, 403, 403)):
+    for user, settings_status, languages_status in ((admin, 200, 200), (pub, 403, 403)):
         assert user.get("/admin/settings").status_code == settings_status
         assert user.post("/admin/settings/general", {"site_name": "Hacked"}, form_page="/admin/profile").status_code == 403
         assert user.post("/admin/settings/sharing", {}, form_page="/admin/profile").status_code == 403
