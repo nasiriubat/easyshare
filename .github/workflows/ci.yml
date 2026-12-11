@@ -43,6 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+        with:
+          # The test server still runs when the job ends; pruning the cache would wait for it.
+          prune-cache: false
       - run: uv sync --frozen --python 3.12
       - name: Set up a test install with a few files, a folder and a PIN link
         run: |
@@ -56,6 +59,7 @@ jobs:
       - name: Start Easy Share
         run: |
           uv run easyshare serve > "$RUNNER_TEMP/server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/server.pid"
           for attempt in $(seq 1 30); do
             if curl -fsS http://localhost:8000/healthz > /dev/null 2>&1 \
                && curl -fsS http://127.0.0.1:8001/healthz > /dev/null 2>&1; then
@@ -72,6 +76,9 @@ jobs:
         run: |
           uv run --with playwright python tests/browser/layout_check.py \
             --url http://localhost:8000 --email "$EASYSHARE_ADMIN_EMAIL" --screenshots "$RUNNER_TEMP/screenshots"
+      - name: Stop Easy Share
+        if: always()
+        run: pkill -f "easyshare serve" || true
       - name: Keep pictures of the pages that failed
         if: failure()
         uses: actions/upload-artifact@v4
