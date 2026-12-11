@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('nav.shares') }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>{{ t('nav.shares') }}</h1></div>
+<div class="page-head"><div><h1>{{ t('nav.shares') }}</h1><p class="page-sub">{{ t('page.links_sub') }}</p></div></div>
 <form class="filter-bar" method="get" role="search">
   {% if wanted %}<input type="hidden" name="state" value="{{ wanted }}">{% endif %}
   <div class="search-field">{{ icon('search') }}<input class="form-control" type="search" name="q" value="{{ query }}" placeholder="{{ t('shares.search') }}" aria-label="{{ t('shares.search') }}"></div>
@@ -16,8 +16,8 @@
 </nav>
 <section class="panel p-0">
   {% if rows %}{{ ui.share_table(rows, true) }}
-  {% elif query or wanted %}{{ ui.empty_state(t('shares.none_match'), t('shares.show_all'), url_for('shares.index'), 'link') }}
-  {% else %}{{ ui.empty_state(t('shares.none_next'), t('shares.pick_file'), url_for('files.index'), 'files') }}{% endif %}
+  {% elif query or wanted %}{{ ui.empty_state(t('shares.none_match'), t('shares.show_all'), url_for('shares.index'), 'link', 'search') }}
+  {% else %}{{ ui.empty_state(t('shares.none_next'), t('shares.pick_file'), url_for('files.index'), 'files', 'link') }}{% endif %}
 </section>
 {{ ui.pager('shares.index', page_no, pages, {'state': wanted or none, 'q': query or none}) }}
 {% if my_presets %}

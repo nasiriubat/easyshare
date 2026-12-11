@@ -510,3 +510,8 @@ class ErrorLog(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
     endpoint: Mapped[Optional[str]] = mapped_column(String(80))
     request_id: Mapped[Optional[str]] = mapped_column(String(32))
+    # Where and for whom it went wrong: plain IDs, so the entry outlives the file, link or account.
+    method: Mapped[Optional[str]] = mapped_column(String(8))
+    user_id: Mapped[Optional[str]] = mapped_column(String(32))
+    artifact_id: Mapped[Optional[str]] = mapped_column(String(32))
+    share_id: Mapped[Optional[str]] = mapped_column(String(32))

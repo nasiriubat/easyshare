@@ -3,8 +3,10 @@
 {% block body_class %}viewer{% endblock %}
 {% block body %}
 <header class="viewer-bar">
+  <span class="brand">{{ site_name }}</span>
   {% if in_folder %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('shares.preview_as_recipient', share_id=share.id, step='viewer') if simulation else url_for('viewer.landing', slug=share.slug) }}" aria-label="{{ t('viewer.back_folder') }}">{{ icon('arrow-left') }}<span class="viewer-word-wide">{{ t('viewer.back_short') }}</span></a>{% endif %}
   <h1 class="viewer-title text-truncate">{{ artifact.name }}</h1>
+  {% if not simulation %}<span class="viewer-secure">{{ icon('lock') }}{{ t('viewer.private') }}</span>{% endif %}
   {% if frame_url %}
     <button class="btn btn-outline-secondary btn-sm" type="button" data-viewer-focus aria-pressed="false">{{ icon('eye') }}<span>{{ t('viewer.focus') }}</span></button>
     <button class="btn btn-outline-secondary btn-sm viewer-wide-only" type="button" data-viewer-fullscreen hidden>{{ icon('maximize') }}<span>{{ t('viewer.fullscreen') }}</span></button>

@@ -21,6 +21,10 @@ from ..models import Setting, User
 from . import PermissionDenied, ValidationError, audit
 
 EXPIRY_CHOICES = ("1", "7", "30", "90", "never")
+# How long the activity log and the error log are kept before the nightly cleanup removes older
+# entries: a number of days, or "forever".
+ACTIVITY_RETENTION_CHOICES = ("30", "90", "180", "365", "730", "forever")
+ERROR_RETENTION_CHOICES = ("7", "30", "90", "365", "forever")
 DEFAULTS: dict[str, Any] = {
     "site_name": "Easy Share",
     "accent": "",          # "#rrggbb" or empty for the built-in colour
@@ -31,6 +35,8 @@ DEFAULTS: dict[str, Any] = {
     "default_expiry": "30",   # how long a new link lasts unless its maker chooses: days, or "never"
     "link_signin": True,   # people without a password sign in with a one-time emailed link
     "timezone": "UTC",     # the zone shown times and typed dates use; each account may choose its own
+    "activity_retention": "365",   # days of activity kept, or "forever"
+    "error_retention": "90",       # days of error log kept, or "forever"
     "selfcheck_sent_at": "",   # when the weekly "something needs a look" email last went out (UTC, ISO)
     # Email, used only when .env does not configure it.
     "mail_enabled": False,
@@ -119,6 +125,11 @@ def update(actor: User, changes: dict[str, Any]) -> None:
         if not valid(zone):
             raise ValidationError("settings.error.timezone")
         clean["timezone"] = zone
+    for key, choices in (("activity_retention", ACTIVITY_RETENTION_CHOICES), ("error_retention", ERROR_RETENTION_CHOICES)):
+        if key in changes:
+            if str(changes[key]) not in choices:
+                raise ValidationError("settings.error.retention")
+            clean[key] = str(changes[key])
     for flag in ("allow_public", "require_totp", "link_signin"):
         if flag in changes:
             clean[flag] = bool(changes[flag])
@@ -133,6 +144,12 @@ def update(actor: User, changes: dict[str, Any]) -> None:
     if has_request_context():
         g.pop("settings", None)
     audit.record("settings.changed", actor_user_id=actor.id, metadata={"keys": sorted(clean)})
+
+
+def retention_days(key: str) -> int | None:
+    """Days to keep for "activity_retention" or "error_retention"; None means keep forever."""
+    value = str(get(key))
+    return None if value == "forever" else int(value)
 
 
 def store(actor: User, values: dict[str, Any]) -> None:
@@ -193,11 +210,11 @@ def theme_css() -> str:
     accent = get("accent")
     if not accent:
         return "/* built-in colours */\n"
-    hover, soft = mix(accent, 0, 0.18), mix(accent, 255, 0.86)
-    light, light_hover, dark_soft = mix(accent, 255, 0.55), mix(accent, 255, 0.7), mix(accent, 0, 0.7)
+    # Only the colour itself: app.css derives hover, pressed, soft and focus shades from it with
+    # color-mix(). The dark theme lifts it towards white so it reads on dark surfaces.
     return (
-        f":root,[data-bs-theme=light]{{--es-accent:{accent};--es-accent-hover:{hover};--es-accent-soft:{soft}}}\n"
-        f"[data-bs-theme=dark]{{--es-accent:{light};--es-accent-hover:{light_hover};--es-accent-soft:{dark_soft}}}\n"
+        f":root,[data-bs-theme=light]{{--es-accent:{accent}}}\n"
+        f"[data-bs-theme=dark]{{--es-accent:color-mix(in oklab,{accent} 58%,#fff)}}\n"
     )
 
 

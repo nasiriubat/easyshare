@@ -1,6 +1,8 @@
 {% extends "auth/base.html" %}
 {% block title %}{{ t('gate.shared_title', sender=identity.sender, name=identity.name) if identity else t('gate.title') }}{% endblock %}
+{% block trust %}<p class="trust-line">{{ icon('lock') }}<span>{{ t('gate.trust', site=site_name) }}</span></p>{% endblock %}
 {% block content %}
+{% if step in ('code', 'email') and mail_available %}<div class="gate-step" aria-hidden="true"><span class="pip on"></span><span class="pip{% if step == 'code' %} on{% endif %}"></span><span>{{ t('gate.step', n=2 if step == 'code' else 1, total=2) }}</span></div>{% endif %}
 {% if identity %}
 <h1 class="gate-title gate-title-identity">{{ t('gate.shared_title', sender=identity.sender, name=identity.name) }}</h1>
 <p class="gate-from">{{ t('gate.shared_note_folder' if identity.folder else 'gate.shared_note', site=site_name) }}</p>

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A new look throughout: the Inter typeface (bundled, OFL), a calmer type scale, neutrals designed separately for light and dark, the page on an inset sheet beside the menu, quiet section labels and counts in the menu, line-drawn empty states, a sliding tab underline, a check mark when something is copied, and toasts in the corner. A custom accent colour now gets its hover, pressed, soft and focus shades in CSS, for both themes.
+- Selecting files (Files and folder pages) brings up an action bar: count, Select all, Move (a folder picker), Copy, Tag, Move to trash, and Clear (Esc). Shift-click selects a range. It sits above the bottom bar on phones.
+- Grouped forms: settings and the link form show what each group does beside its fields; required and email fields say what is wrong when you leave them.
+- Recipient and sign-in pages: a card that says who shared what, steps for the email code, and a line that the visit is checked and recorded. Emails get a matching HTML part built from the same text.
+- Errors is its own menu item under Administration again, with its count. Each entry shows what went wrong, where (page, file, link), who and when, and the next step.
+- The owner can clear activity older than 30 or 90 days, or all of it; the clear itself stays recorded. Settings, System sets how long activity (default 365 days, or until cleared) and the error log (default 90 days) are kept; `easyshare cleanup` applies it.
+
 - Simpler screens. The link page has tabs (People, Settings, Activity) and one end-date control; per-person end dates open with Edit; QR code, preset and activity sit in a More menu. The link form has three choices (PIN, specific people with an optional PIN, anyone) and shows the date field when "On a date" is picked. After creating a link you land on its page, with the PIN shown once.
 - A shorter menu (Overview, Files, Share links, Activity; Users and Settings; API and MCP under Developers). Settings has tabs with one Save each, a colour picker, and holds Languages and Errors. Rows in lists have one main action and a More menu; only drafts get a badge; normal states are quiet text.
 - Our own confirm dialog instead of the browser's. Moving a file to the trash asks nothing and offers Undo for 15 minutes. Phone inputs are 16 px and buttons 44 px. Five text sizes. Visible keyboard focus everywhere; axe-core finds nothing on any page.

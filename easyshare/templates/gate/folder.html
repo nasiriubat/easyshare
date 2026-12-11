@@ -1,9 +1,10 @@
 {% extends "layout.html" %}
+{% import "_macros.html" as ui with context %}
 {% block title %}{{ folder.name }}{% endblock %}
 {% block body_class %}folder-index{% endblock %}
 {% block body %}
 <header class="viewer-bar">
-  <span class="brand"><span>{{ site_name }}</span></span>
+  <span class="brand">{{ site_name }}</span>
   <div class="viewer-title"></div>
   {% if simulation %}
     <span class="badge badge-soft">{{ t('simulation.badge') }}</span>
@@ -19,8 +20,9 @@
   {% for category, message in get_flashed_messages(with_categories=true) %}
   <div class="alert alert-{{ 'success' if category == 'success' else 'danger' }} d-flex gap-2 align-items-start" role="{{ 'status' if category == 'success' else 'alert' }}">{{ icon('check' if category == 'success' else 'triangle-alert') }}<div>{{ message }}</div></div>
   {% endfor %}
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-    <h1 class="mb-0">{{ folder.name }}</h1>
+  <div class="folder-hero">
+    <div class="min-w-0"><h1 class="mb-0">{{ folder.name }}</h1>
+      <div class="page-meta">{{ t('viewer.folder_count', count=files|length) }}{% if not simulation %} · <span class="state-quiet">{{ icon('lock') }}{{ t('viewer.private') }}</span>{% endif %}</div></div>
     {% if can_download_all and simulation %}<span class="btn btn-primary disabled" aria-disabled="true">{{ icon('download') }}{{ t('viewer.download_all') }}</span>
     {% elif can_download_all %}<a class="btn btn-primary" href="{{ url_for('viewer.download_all', slug=share.slug) }}">{{ icon('download') }}{{ t('viewer.download_all') }}</a>{% endif %}
   </div>
@@ -31,15 +33,16 @@
         {% if paths[f.id] and (loop.first or paths[f.id] != paths[loop.previtem.id]) %}<li class="file-list-folder">{{ icon('folder') }}<span>{{ paths[f.id] }}</span></li>{% endif %}
         <li>
           <a href="{{ url_for('shares.preview_as_recipient', share_id=share.id, step='viewer', file=f.id) if simulation else url_for('viewer.folder_file', slug=share.slug, artifact_id=f.id) }}">
-            {{ icon(kind_icon(f.kind, 'file')) }}
+            <span class="file-kind">{{ icon(kind_icon(f.kind, 'file')) }}</span>
             <span class="file-list-name">{{ f.name }}</span>
-            <span class="text-secondary small text-nowrap">{{ f|file_type }} · {{ sizes.get(f.id, 0)|filesize }}</span>
+            <span class="file-meta">{{ f|file_type }} · {{ sizes.get(f.id, 0)|filesize }}</span>
+            {{ icon('chevron-right', 'go') }}
           </a>
         </li>
       {% endfor %}
     </ul>
     {% else %}
-      <p class="empty">{{ t('viewer.folder_empty_send') if can_upload else t('viewer.folder_empty') }}</p>
+      <div class="empty">{{ ui.empty_art('folder') }}<p class="mb-0">{{ t('viewer.folder_empty_send') if can_upload else t('viewer.folder_empty') }}</p></div>
     {% endif %}
   </section>
   {% if can_upload %}
@@ -57,5 +60,6 @@
     {% endif %}
   </section>
   {% endif %}
+  <p class="trust-line">{{ icon('lock') }}<span>{{ t('gate.trust', site=site_name) }}</span></p>
 </main>
 {% endblock %}

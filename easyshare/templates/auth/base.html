@@ -7,6 +7,7 @@
   <div class="gate-brand">{% if has_logo %}<img class="brand-logo" src="{{ url_for('branding.logo') }}" alt="{{ site_name }}">{% else %}<span>{{ site_name }}</span>{% endif %}</div>
   {{ ui.flashes() }}
   {% block content %}{% endblock %}
+  {% block trust %}{% endblock %}
 </main>
 {% if site_footer %}<p class="site-footer">{{ site_footer }}</p>{% endif %}
 {% endblock %}

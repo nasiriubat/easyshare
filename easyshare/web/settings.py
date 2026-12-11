@@ -150,6 +150,14 @@ def save_sharing():
                  "settings.saved", "sharing")
 
 
+@bp.route("/settings/retention", methods=["POST"])
+@roles_required("owner")
+def save_retention():
+    form = request.form
+    return _save({"activity_retention": form.get("activity_retention", "365"),
+                  "error_retention": form.get("error_retention", "90")}, "settings.saved", "system")
+
+
 @bp.route("/settings/webhook", methods=["POST"])
 @roles_required("owner")
 def save_webhook():

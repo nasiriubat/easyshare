@@ -66,6 +66,13 @@
     });
   }
 
+  // Previews and the viewer: a quiet shimmer until the page inside has loaded (at most a few seconds).
+  document.querySelectorAll("iframe.preview-frame, iframe.viewer-frame").forEach(function (frame) {
+    function shown() { frame.classList.add("is-loaded"); }
+    frame.addEventListener("load", shown);
+    setTimeout(shown, 3000);
+  });
+
   // A table wider than the screen scrolls sideways: let the keyboard reach and scroll it too.
   document.querySelectorAll(".table-responsive:not([tabindex])").forEach(function (box) {
     if (box.scrollWidth <= box.clientWidth + 1) return;
@@ -131,33 +138,156 @@
     });
   });
 
-  // Bulk actions on the files list.
+  // Selecting files. Without scripts a plain bar with a select and Apply stays visible. With
+  // scripts a floating action bar appears once something is ticked: Move (folder picker), Copy,
+  // Tag and Move to trash post the same form. Shift-click ticks a range; Escape clears.
   document.querySelectorAll("[data-bulk]").forEach(function (form) {
-    var items = document.querySelectorAll("[data-bulk-item]");
+    var items = Array.prototype.slice.call(document.querySelectorAll("[data-bulk-item]"));
     var all = document.querySelector("[data-bulk-all]");
     var count = form.querySelector("[data-bulk-count]");
     var action = form.querySelector("[data-bulk-action]");
     var apply = form.querySelector("[data-bulk-apply]");
-    var bar = form.querySelector("[data-bulk-bar]");
-    var hint = count.textContent;
+    var fallback = form.querySelector("[data-bulk-bar]");
+    var bar = document.querySelector("[data-select-bar]");
+    var hint = count ? count.textContent : "";
+    var last = null;
+    var modern = !!(bar && window.bootstrap);
+    function chosen() { return items.filter(function (item) { return item.checked; }); }
     function sync() {
-      var chosen = Array.prototype.filter.call(items, function (item) { return item.checked; }).length;
-      count.textContent = chosen ? count.getAttribute("data-template").replace("{n}", chosen) : hint;
-      apply.disabled = !chosen;
-      // The bar appears once a file is ticked. Without scripts it simply stays visible.
-      if (bar) bar.hidden = !chosen;
-      form.querySelectorAll("[data-bulk-for]").forEach(function (el) {
-        el.hidden = el.getAttribute("data-bulk-for") !== action.value;
+      var n = chosen().length;
+      items.forEach(function (item) {
+        var row = item.closest("[data-select-row]");
+        if (row) row.classList.toggle("is-selected", item.checked);
       });
+      if (all) { all.checked = n > 0 && n === items.length; all.indeterminate = n > 0 && n < items.length; }
+      if (count) count.textContent = n ? count.getAttribute("data-template").replace("{n}", n) : hint;
+      if (apply) apply.disabled = !n;
+      if (!modern) {
+        form.querySelectorAll("[data-bulk-for]").forEach(function (el) { el.hidden = el.getAttribute("data-bulk-for") !== action.value; });
+        return;
+      }
+      var was = !bar.hidden;
+      bar.hidden = !n;
+      document.body.classList.toggle("has-selection", n > 0);
+      bar.querySelector("[data-select-n]").textContent = n;
+      var selectAll = bar.querySelector("[data-select-all]");
+      if (selectAll) selectAll.hidden = n === items.length;
+      document.querySelectorAll("[data-select-summary]").forEach(function (el) {
+        el.textContent = count.getAttribute("data-template").replace("{n}", n);
+      });
+      // Focus never sits on a bar that has just gone away.
+      if (was && !n && bar.contains(document.activeElement) && last) last.focus();
     }
-    items.forEach(function (item) { item.addEventListener("change", sync); });
-    action.addEventListener("change", sync);
+    if (modern) {
+      document.body.classList.add("has-select-js");
+      // The plain bar's fields would be sent too: switch them off; the dialogs' fields take over.
+      fallback.querySelectorAll("select, input, button").forEach(function (el) { el.disabled = true; });
+      document.querySelectorAll("[data-pick], [data-tag-input]").forEach(function (el) { el.disabled = false; });
+      var moveDialog = document.getElementById("move-dialog");
+      var tagDialog = document.getElementById("tag-dialog");
+      var moveOk = moveDialog.querySelector("[data-move-ok]");
+      var picks = moveDialog.querySelectorAll("[data-pick]");
+      picks.forEach(function (pick) {
+        if (pick.hasAttribute("data-current")) { pick.disabled = true; pick.closest("label").classList.add("opacity-50"); }
+        pick.addEventListener("change", function () { moveOk.disabled = false; });
+      });
+      bar.querySelector("[data-select-move]").addEventListener("click", function () {
+        picks.forEach(function (pick) { pick.checked = false; });
+        moveOk.disabled = true;
+        window.bootstrap.Modal.getOrCreateInstance(moveDialog).show();
+      });
+      moveDialog.addEventListener("shown.bs.modal", function () {
+        var first = moveDialog.querySelector("[data-pick]:not(:disabled)");
+        if (first) first.focus();
+      });
+      bar.querySelector("[data-select-tag]").addEventListener("click", function () {
+        window.bootstrap.Modal.getOrCreateInstance(tagDialog).show();
+      });
+      tagDialog.addEventListener("shown.bs.modal", function () { tagDialog.querySelector("[data-tag-input]").focus(); });
+      tagDialog.querySelector("[data-tag-ok]").addEventListener("click", function (event) {
+        var input = tagDialog.querySelector("[data-tag-input]");
+        if (!input.value.trim()) { event.preventDefault(); input.classList.add("is-invalid"); input.focus(); }
+      });
+      bar.querySelector("[data-select-all]").addEventListener("click", function () {
+        items.forEach(function (item) { item.checked = true; });
+        sync();
+        bar.querySelector("[data-select-clear]").focus();
+      });
+      bar.querySelector("[data-select-clear]").addEventListener("click", function () {
+        items.forEach(function (item) { item.checked = false; });
+        sync();
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape" || bar.hidden || document.querySelector(".modal.show, .dropdown-menu.show")) return;
+        items.forEach(function (item) { item.checked = false; });
+        sync();
+      });
+    } else if (action) {
+      action.addEventListener("change", sync);
+    }
+    items.forEach(function (item) {
+      item.addEventListener("click", function (event) {
+        // Shift-click: everything between the last ticked box and this one takes this one's state.
+        if (event.shiftKey && last && last !== item) {
+          var from = items.indexOf(last), to = items.indexOf(item);
+          items.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(function (other) { other.checked = item.checked; });
+        }
+        last = item;
+        sync();
+      });
+      item.addEventListener("change", sync);
+    });
     if (all) all.addEventListener("change", function () {
       items.forEach(function (item) { item.checked = all.checked; });
       sync();
     });
     // Moving to the trash needs no question: the message afterwards has an Undo button.
     sync();
+  });
+
+  // Inline checks: a required or email field says what is wrong once it is left, in the page's language.
+  var messages = document.body.dataset;
+  document.querySelectorAll("form input[required], form input[type=email], form textarea[required]").forEach(function (field) {
+    if (field.type === "file" || field.type === "hidden" || field.hasAttribute("data-recipients")) return;
+    var note = null;
+    function show() {
+      var wrong = field.validity.valueMissing ? messages.msgRequired : field.validity.typeMismatch ? messages.msgEmail : "";
+      field.classList.toggle("is-invalid", !!wrong);
+      if (wrong) field.setAttribute("aria-invalid", "true"); else field.removeAttribute("aria-invalid");
+      if (!wrong) { if (note) note.hidden = true; return; }
+      if (!note) {
+        note = document.createElement("div");
+        note.className = "field-error";
+        note.id = (field.id || field.name) + "-error";
+        var holder = field.closest(".reveal-field, .input-group") || field;
+        holder.insertAdjacentElement("afterend", note);
+        field.setAttribute("aria-describedby", ((field.getAttribute("aria-describedby") || "") + " " + note.id).trim());
+      }
+      note.textContent = wrong;
+      note.hidden = false;
+    }
+    field.addEventListener("blur", function () { if (field.value || field.dataset.touched) show(); field.dataset.touched = "1"; });
+    field.addEventListener("input", function () { if (field.classList.contains("is-invalid")) show(); });
+  });
+
+  // Tabs: an underline that slides to the open tab.
+  document.querySelectorAll(".page-tabs").forEach(function (tabs) {
+    if (window.matchMedia("(max-width: 767.98px)").matches) return;
+    var ink = document.createElement("span");
+    ink.className = "tab-ink";
+    ink.setAttribute("aria-hidden", "true");
+    tabs.appendChild(ink);
+    tabs.classList.add("has-ink");
+    function place() {
+      var active = tabs.querySelector("button.active");
+      if (!active) { ink.hidden = true; return; }
+      ink.hidden = false;
+      var left = active.offsetLeft + 8, width = Math.max(active.offsetWidth - 16, 8);
+      ink.style.transform = "translateX(" + left + "px) scaleX(" + width + ")";
+    }
+    tabs.addEventListener("shown.bs.tab", place);
+    window.addEventListener("resize", place);
+    place();
   });
 
   // Tabs: reopen the tab that was last used on this page, or the one named in the address (#links).
@@ -193,6 +323,16 @@
     }
   });
 
+  // A copied button shows a check for a moment, in place of its copy icon.
+  var CHECK = '<path d="M20 6 9 17l-5-5"/>';
+  function swapIcon(button, done) {
+    var svg = button.querySelector("svg.icon");
+    button.classList.toggle("copied", done);
+    if (!svg) return;
+    if (done) { if (!svg.dataset.was) svg.dataset.was = svg.innerHTML; svg.innerHTML = CHECK; }
+    else if (svg.dataset.was) { svg.innerHTML = svg.dataset.was; delete svg.dataset.was; }
+  }
+
   // Icon copy buttons that carry the text themselves (link addresses in tables).
   document.querySelectorAll("[data-copy-text]").forEach(function (button) {
     button.addEventListener("click", function () {
@@ -203,12 +343,12 @@
         var copied = button.getAttribute("data-copied") || original;
         button.setAttribute("title", copied);
         if (label) label.textContent = copied;
-        button.classList.add("copied");
+        swapIcon(button, true);
         setTimeout(function () {
           button.setAttribute("title", original);
           if (label) label.textContent = text;
-          button.classList.remove("copied");
-        }, 2000);
+          swapIcon(button, false);
+        }, 1800);
       });
     });
   });
@@ -225,10 +365,10 @@
         : items.length ? Array.prototype.map.call(items, function (li) { return li.textContent; }).join("\n")
         : source.textContent;
       navigator.clipboard.writeText(text).then(function () {
-        if (!label) return;
-        var original = label.textContent;
-        label.textContent = button.getAttribute("data-copied") || original;
-        setTimeout(function () { label.textContent = original; }, 2000);
+        swapIcon(button, true);
+        var original = label ? label.textContent : "";
+        if (label) label.textContent = button.getAttribute("data-copied") || original;
+        setTimeout(function () { if (label) label.textContent = original; swapIcon(button, false); }, 1800);
       });
     });
   });

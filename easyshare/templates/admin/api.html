@@ -2,13 +2,12 @@
 {% block title %}{{ t('nav.api') }}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>{{ t('nav.api') }}</h1>
+  <div><h1>{{ t('nav.api') }}</h1><p class="page-sub">{{ t('api.intro') }} <code>{{ base_url }}</code> · <a href="{{ url_for('manage.mcp_page') }}">{{ t('api.mcp_link') }}</a></p></div>
   <div class="form-actions">
     <a class="btn btn-outline-secondary" href="{{ url_for('manage.api_spec', fmt='json', download=1) }}">{{ icon('download') }}{{ t('api.download_json') }}</a>
     <a class="btn btn-outline-secondary" href="{{ url_for('manage.api_spec', fmt='yaml', download=1) }}">{{ icon('download') }}{{ t('api.download_yaml') }}</a>
   </div>
 </div>
-<p class="text-secondary">{{ t('api.intro') }} <code>{{ base_url }}</code> · <a href="{{ url_for('manage.mcp_page') }}">{{ t('api.mcp_link') }}</a></p>
 {{ ui.error_summary(error) }}
 
 {% if new_token %}
@@ -40,7 +39,7 @@
       <td class="actions">{% if not token.revoked_at %}{{ ui.act_post('ban', t('tokens.revoke'), url_for('manage.api_token_revoke', token_id=token.id), t('tokens.confirm_revoke', name=token.label), true) }}{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}{{ ui.empty_state(t('tokens.none')) }}{% endif %}
+  {% else %}{{ ui.empty_state(t('tokens.none'), art='link') }}{% endif %}
 </section>
 
 <section class="panel" aria-labelledby="create-token-heading">

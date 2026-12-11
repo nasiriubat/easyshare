@@ -26,16 +26,18 @@
 <section class="panel p-0" aria-labelledby="files-heading">
   <div class="panel-head"><h2 id="files-heading" class="panel-title mb-0">{{ t('folders.files') }}</h2></div>
   {% if files %}
+  {{ ui.bulk_tools(folder_tree, folder) }}
   <div class="table-responsive"><table class="table table-stack align-middle mb-0">
-    <thead><tr><th scope="col">{{ t('field.name') }}</th><th scope="col" class="hide-sm">{{ t('files.type') }}</th><th scope="col">{{ t('folders.listed') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
-    <tbody>{% for f in files %}<tr>
+    <thead><tr><th scope="col" class="cell-check"><label class="check-hit"><input class="form-check-input" type="checkbox" aria-label="{{ t('bulk.select_all') }}" data-bulk-all></label></th><th scope="col">{{ t('field.name') }}</th><th scope="col" class="hide-sm">{{ t('files.type') }}</th><th scope="col">{{ t('folders.listed') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
+    <tbody>{% for f in files %}<tr data-select-row>
+      <td class="cell-check"><label class="check-hit"><input class="form-check-input" type="checkbox" name="ids" value="{{ f.id }}" form="bulk-form" aria-label="{{ t('bulk.select', name=f.name) }}" data-bulk-item></label></td>
       <td class="cell-name"><a class="file-link" href="{{ url_for('files.detail', artifact_id=f.id) }}">{{ icon(kind_icon(f.kind, 'file')) }}<span>{{ f.name }}</span></a>{{ ui.fav_mark(f, favorite_ids) }}{{ ui.publish_badge(f) }}</td>
       <td class="hide-sm">{{ f|file_type }}</td>
       <td class="text-secondary">{{ t('folders.listed_yes') if f.current_version_id and not f.suspended_at else t('folders.listed_no') }}</td>
       <td class="actions">{{ ui.file_actions(f, favorite_ids) }}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}{{ ui.empty_state(t('folders.empty_next'), t('folders.upload_here'), url_for('files.upload', folder=folder.id), 'upload') }}{% endif %}
+  {% else %}{{ ui.empty_state(t('folders.empty_next'), t('folders.upload_here'), url_for('files.upload', folder=folder.id), 'upload', 'folder') }}{% endif %}
 </section>
 
 <section class="panel p-0" aria-labelledby="sub-heading">
@@ -57,7 +59,7 @@
 
 <section class="panel p-0" aria-labelledby="links-heading">
   <div class="panel-head"><h2 id="links-heading" class="panel-title mb-0">{{ t('folders.links') }}</h2></div>
-  {% if links %}{{ ui.share_table(links, false) }}{% elif files %}{{ ui.empty_state(t('folders.no_links'), t('folders.share'), url_for('shares.new_for_folder', folder_id=folder.id), 'link') }}{% else %}<p class="empty">{{ t('folders.no_links') }}</p>{% endif %}
+  {% if links %}{{ ui.share_table(links, false) }}{% elif files %}{{ ui.empty_state(t('folders.no_links'), t('folders.share'), url_for('shares.new_for_folder', folder_id=folder.id), 'link', 'link') }}{% else %}<p class="empty">{{ t('folders.no_links') }}</p>{% endif %}
   <p class="form-text px-3 pb-3 mb-0">{{ t('folders.links_note') }}</p>
 </section>
 

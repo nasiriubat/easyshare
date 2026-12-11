@@ -14,7 +14,7 @@ from .. import clock
 from ..db import db
 from ..models import API_SCOPES, ActivityEvent, Artifact, Folder, Recipient, Share, User
 from ..openapi import SCOPE_HELP, build
-from ..services import PermissionDenied, ValidationError, artifacts, audit, errors, folders, shares, tokens
+from ..services import PermissionDenied, ValidationError, artifacts, audit, errors, folders, settings, shares, tokens
 from .api import qr_response
 from .hooks import cfg, login_required, paginate, roles_required
 
@@ -427,7 +427,23 @@ def activity():
     names = _names(events)
     query = {k: v for k, v in filters.items() if v}
     return render_template("admin/activity.html", events=events, names=names, who=lambda e: who(e, names),
-                           filters=filters, query=query, page_no=page_no, has_next=has_next)
+                           filters=filters, query=query, page_no=page_no, has_next=has_next,
+                           retention=settings.get("activity_retention"))
+
+
+@bp.route("/activity/clear", methods=["POST"])
+@roles_required("owner")
+def activity_clear():
+    """The owner clears activity older than 30 or 90 days, or all of it. The clear itself is
+    recorded and that record is never removed."""
+    try:
+        removed = audit.clear(g.user, request.form.get("scope", ""))
+        db.commit()
+        flash(_t("activity.cleared", count=removed), "success")
+    except ValidationError as exc:
+        db.rollback()
+        flash(_t(exc.key, **exc.params), "danger")
+    return redirect(url_for("manage.activity"))
 
 
 def _cell(value) -> str:
@@ -468,8 +484,18 @@ def error_log():
         page_no = min(max(int(request.args.get("page", 1)), 1), pages)
     except ValueError:
         page_no = 1
-    return render_template("admin/errors.html", rows=errors.recent(PAGE_SIZE, (page_no - 1) * PAGE_SIZE), total=total,
-                           page_no=page_no, pages=pages, next_steps=_next_steps())
+    rows = errors.recent(PAGE_SIZE, (page_no - 1) * PAGE_SIZE)
+
+    def lookup(model, ids, label):
+        ids = {i for i in ids if i}
+        return {row.id: label(row) for row in db.scalars(select(model).where(model.id.in_(ids)))} if ids else {}
+
+    names = {"users": lookup(User, (r.user_id for r in rows), lambda u: u.name),
+             "files": lookup(Artifact, (r.artifact_id for r in rows), lambda a: a.name),
+             "links": lookup(Share, (r.share_id for r in rows), lambda s: s.label)}
+    return render_template("admin/errors.html", rows=rows, total=total, names=names,
+                           page_no=page_no, pages=pages, next_steps=_next_steps(),
+                           retention=settings.get("error_retention"))
 
 
 DOCS = "https://github.com/nasiriubat/easyshare/blob/main/docs/"

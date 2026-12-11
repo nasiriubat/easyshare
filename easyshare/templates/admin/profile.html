@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('nav.profile') }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>{{ t('nav.profile') }}</h1></div>
+<div class="page-head"><div><h1>{{ t('nav.profile') }}</h1><p class="page-sub">{{ t('page.profile_sub') }}</p></div></div>
 
 {% if totp_required and not current_user.totp_enabled %}
   <div class="alert alert-warning d-flex gap-2 align-items-start" role="alert">{{ icon('shield') }}<div>{{ t('profile.totp_required') }}</div></div>

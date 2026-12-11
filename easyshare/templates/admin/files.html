@@ -2,7 +2,7 @@
 {% block title %}{{ t('nav.files') }}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>{{ t('nav.files') }}</h1>
+  <div><h1>{{ t('nav.files') }}</h1><p class="page-sub">{{ t('page.files_sub') }}</p></div>
   <div class="dropdown">
     <button class="btn btn-primary" type="button" data-bs-toggle="dropdown" aria-expanded="false">{{ icon('plus') }}{{ t('files.create') }}</button>
     <div class="dropdown-menu dropdown-menu-end">
@@ -49,30 +49,11 @@
 
 <section class="panel p-0">
   {% if rows %}
-  <form method="post" action="{{ url_for('manage.bulk') }}" id="bulk-form" data-bulk>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
-    <div class="bulk-bar" data-bulk-bar>
-      <span class="text-secondary" data-bulk-count data-template="{{ t('bulk.selected') }}">{{ t('bulk.hint') }}</span>
-      <label class="visually-hidden" for="bulk-action">{{ t('bulk.action') }}</label>
-      <select class="form-select form-select-sm w-auto" id="bulk-action" name="action" data-bulk-action>
-        <option value="move">{{ t('bulk.move') }}</option>
-        <option value="copy">{{ t('bulk.copy') }}</option>
-        <option value="tag">{{ t('bulk.tag') }}</option>
-        <option value="trash">{{ t('bulk.trash') }}</option>
-      </select>
-      <select class="form-select form-select-sm w-auto" name="folder_id" aria-label="{{ t('files.folder') }}" data-bulk-for="move">
-        <option value="">{{ t('files.no_folder') }}</option>
-        {% for folder, level in folder_tree %}<option value="{{ folder.id }}">{{ '— ' * level }}{{ folder.name }}</option>{% endfor %}
-      </select>
-      <input class="form-control form-control-sm w-auto" name="tag" maxlength="40" placeholder="{{ t('tags.one') }}" aria-label="{{ t('tags.one') }}" data-bulk-for="tag">
-      <button class="btn btn-outline-secondary btn-sm" data-bulk-apply>{{ t('bulk.apply') }}</button>
-    </div>
-  </form>
+  {{ ui.bulk_tools(folder_tree) }}
   {% if view == 'grid' %}
   <ul class="file-grid">
     {% for f, exp in rows %}
-    <li class="file-card">
+    <li class="file-card" data-select-row>
       <div class="file-card-top">
         <label class="check-hit"><input class="form-check-input" type="checkbox" name="ids" value="{{ f.id }}" form="bulk-form" aria-label="{{ t('bulk.select', name=f.name) }}" data-bulk-item></label>
         {{ ui.fav_mark(f, favorite_ids) }}
@@ -99,7 +80,7 @@
       </tr></thead>
       <tbody>
       {% for f, exp in rows %}
-        <tr>
+        <tr data-select-row>
           <td class="cell-check"><label class="check-hit"><input class="form-check-input" type="checkbox" name="ids" value="{{ f.id }}" form="bulk-form" aria-label="{{ t('bulk.select', name=f.name) }}" data-bulk-item></label></td>
           <td class="cell-name">
             <a class="file-link" href="{{ url_for('files.detail', artifact_id=f.id) }}">{{ icon(kind_icon(f.kind, 'file')) }}<span>{{ f.name }}</span></a>{{ ui.fav_mark(f, favorite_ids) }}{{ ui.publish_badge(f) }}
@@ -123,7 +104,7 @@
   </div>
   {% endif %}
   {% elif query or chip or tag or favorites %}
-    {{ ui.empty_state(t('files.none_match'), t('files.show_all'), url_for('files.index'), 'files') }}
+    {{ ui.empty_state(t('files.none_match'), t('files.show_all'), url_for('files.index'), 'files', 'search') }}
   {% else %}
     {{ ui.empty_state(t('files.empty'), t('files.upload_first'), url_for('files.upload'), 'upload') }}
   {% endif %}

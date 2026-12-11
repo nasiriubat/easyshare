@@ -1,32 +1,40 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('nav.errors') }}{% endblock %}
 {% block content %}
-{{ ui.crumbs([(t('nav.settings'), url_for('settings.page') + '#system'), (t('nav.errors'), '')]) }}
 <div class="page-head">
-  <h1>{{ t('nav.errors') }}</h1>
+  <div><h1>{{ t('nav.errors') }}</h1><p class="page-sub">{{ t('errors.intro') }}</p></div>
   {% if total %}
-  <form method="post" action="{{ url_for('manage.error_log_clear') }}" data-confirm="{{ t('errors.confirm_clear', count=total) }}">
+  <form method="post" action="{{ url_for('manage.error_log_clear') }}" data-confirm="{{ t('errors.confirm_clear', count=total) }}" data-confirm-danger>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="btn btn-outline-danger">{{ icon('trash-2') }}{{ t('errors.clear_all') }}</button>
   </form>
   {% endif %}
 </div>
-<p class="text-secondary">{{ t('errors.intro') }}</p>
-<section class="panel p-0">
+<p class="retention">{{ icon('clock', 'icon-sm') }}<span>{{ t('errors.kept_forever') if retention == 'forever' else t('errors.kept_days', days=retention) }}</span>{% if current_user.role == 'owner' %}<a href="{{ url_for('settings.page') }}#system">{{ t('retention.change') }}</a>{% endif %}</p>
+<section class="panel p-0" aria-label="{{ t('nav.errors') }}">
   {% if rows %}
-  <div class="table-responsive"><table class="table table-stack errors-table align-middle mb-0">
-    <thead><tr><th scope="col">{{ t('activity.time') }}</th><th scope="col">{{ t('errors.where') }}</th><th scope="col">{{ t('errors.what') }}</th></tr></thead>
-    <tbody>{% for row in rows %}<tr>
-      <td class="text-nowrap text-secondary align-top">{{ ui.when(row.occurred_at) }}</td>
-      <td class="align-top"><span class="fw-medium">{{ t('errors.source.' ~ row.source) }}</span>{% if row.endpoint %}<div class="text-secondary small mt-1"><code>{{ row.endpoint }}</code></div>{% endif %}</td>
-      <td><div class="error-summary">{{ row.summary }}</div>
-        {% if row.detail %}<details class="advanced mt-1"><summary>{{ t('errors.details') }}</summary><pre class="error-detail">{{ row.detail }}</pre></details>{% endif %}
+  <ol class="list-unstyled mb-0">
+  {% for row in rows %}
+    <li class="err-row">
+      {{ icon('mail' if row.source == 'mail' else 'globe' if row.source == 'webhook' else 'file-text' if row.source in ('preview', 'worker') else 'triangle-alert') }}
+      <div class="min-w-0">
+        <div class="error-summary">{{ row.summary }}</div>
+        <dl class="err-facts">
+          <div><dt>{{ t('errors.where') }}</dt><dd>{{ t('errors.source.' ~ row.source) }}{% if row.endpoint %} · <code>{% if row.method %}{{ row.method }} {% endif %}{{ row.endpoint }}</code>{% endif %}</dd></div>
+          <div><dt>{{ t('errors.who') }}</dt><dd>{% if row.user_id %}{{ names.users.get(row.user_id, t('errors.who_removed')) }}{% elif row.endpoint and row.endpoint.startswith('viewer.') %}{{ t('errors.who_visitor') }}{% else %}{{ t('errors.who_system') }}{% endif %}</dd></div>
+          {% if row.artifact_id %}<div><dt>{{ t('activity.file') }}</dt><dd>{% if row.artifact_id in names.files %}<a href="{{ url_for('files.detail', artifact_id=row.artifact_id) }}">{{ names.files[row.artifact_id] }}</a>{% else %}{{ t('errors.gone') }}{% endif %}</dd></div>{% endif %}
+          {% if row.share_id %}<div><dt>{{ t('activity.link') }}</dt><dd>{% if row.share_id in names.links %}<a href="{{ url_for('shares.detail', share_id=row.share_id) }}">{{ names.links[row.share_id] }}</a>{% else %}{{ t('errors.gone') }}{% endif %}</dd></div>{% endif %}
+          {% if row.request_id %}<div><dt>{{ t('errors.reference_label') }}</dt><dd><code>{{ row.request_id }}</code></dd></div>{% endif %}
+        </dl>
         {% set step = next_steps.get(row.source) %}
         {% if step %}<div class="error-next">{{ icon('info', 'icon-sm') }}<span>{{ t('errors.next.' ~ row.source) }} <a href="{{ step }}">{{ t('errors.next_link.' ~ row.source) }}</a></span></div>{% endif %}
-        {% if row.request_id %}<div class="text-secondary small">{{ t('errors.reference', id=row.request_id) }}</div>{% endif %}</td>
-    </tr>{% endfor %}</tbody>
-  </table></div>
-  {% else %}{{ ui.empty_state(t('errors.none'), t('nav.settings'), url_for('settings.page') + '#system', 'settings') }}{% endif %}
+        {% if row.detail %}<details class="advanced mt-2"><summary>{{ t('errors.details') }}</summary><pre class="error-detail">{{ row.detail }}</pre></details>{% endif %}
+      </div>
+      <span class="err-time"><time datetime="{{ row.occurred_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}" title="{{ row.occurred_at|dt }}">{{ row.occurred_at|ago }}</time><span class="d-block small">{{ row.occurred_at|dt }}</span></span>
+    </li>
+  {% endfor %}
+  </ol>
+  {% else %}{{ ui.empty_state(t('errors.none'), t('nav.settings'), url_for('settings.page') + '#system', 'settings', 'check') }}{% endif %}
 </section>
 {{ ui.pager('manage.error_log', page_no, pages) }}
 {% endblock %}

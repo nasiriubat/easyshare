@@ -16,15 +16,15 @@ from sqlalchemy import delete, or_, select
 from .. import __version__, clock
 from ..config import Config
 from ..db import db
-from ..models import AccountToken, ActivityEvent, Artifact, IdempotencyKey, LoginLink, OtpChallenge, Session
-from . import artifacts, leases, ratelimit
+from ..models import AccountToken, Artifact, IdempotencyKey, LoginLink, OtpChallenge, Session
+from . import artifacts, audit, errors, leases, ratelimit, settings
 
-AUDIT_RETENTION = timedelta(days=90)
 MANIFEST = "manifest.json"
 
 
 def cleanup(cfg: Config) -> dict[str, int]:
-    """Remove what has expired: trash past 30 days, dead sessions, old codes, old activity."""
+    """Remove what has expired: trash past 30 days, dead sessions, old codes, and activity and
+    errors older than the retention chosen in Settings."""
     now = clock.now()
     day_ago = now - timedelta(days=1)
     counts: dict[str, int] = {}
@@ -43,8 +43,9 @@ def cleanup(cfg: Config) -> dict[str, int]:
     counts["sign-in links"] = db.execute(delete(LoginLink).where(LoginLink.expires_at < day_ago)).rowcount or 0
     counts["rate limit counters"] = ratelimit.cleanup()
     counts["API retry keys"] = db.execute(delete(IdempotencyKey).where(IdempotencyKey.expires_at < now)).rowcount or 0
-    counts["activity older than 90 days"] = db.execute(delete(ActivityEvent).where(
-        ActivityEvent.occurred_at < now - AUDIT_RETENTION)).rowcount or 0
+    # How long activity and the error log are kept is the owner's choice in Settings.
+    counts["old activity"] = audit.apply_retention(settings.retention_days("activity_retention"))
+    counts["old error log entries"] = errors.apply_retention(settings.retention_days("error_retention"))
     db.commit()
 
     stale = 0

@@ -1,8 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('nav.mcp') }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>{{ t('nav.mcp') }}</h1></div>
-<p class="text-secondary">{{ t('mcp.intro') }}</p>
+<div class="page-head"><div><h1>{{ t('nav.mcp') }}</h1><p class="page-sub">{{ t('mcp.intro') }}</p></div></div>
 <div class="panel-grid panel-grid-2">
 <section class="panel" aria-labelledby="mcp-setup">
   <h2 id="mcp-setup" class="panel-title">{{ t('mcp.setup') }}</h2>

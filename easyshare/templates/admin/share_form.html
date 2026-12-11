@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ t('shares.create') }}{% endblock %}
 {% block content %}
-<div class="form-narrow">
+<div class="form-wide">
 {{ ui.crumbs(crumb_trail(folder=target, last=t('shares.create')) if is_folder else crumb_trail(artifact=target, last=t('shares.create'))) }}
 <div class="page-head"><h1>{{ t('shares.create_for', name=target.name) }}</h1></div>
 {% if my_presets %}
@@ -15,14 +15,22 @@
   {{ ui.error_summary(error) }}
   <form method="post" novalidate data-mode-form data-expiry-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="mb-4">
-      <label class="form-label" for="label">{{ t('shares.label') }}</label>
+    <div class="fgroup">
+    <div class="fgroup-head"><h2>{{ t('shares.label') }}</h2><p>{{ t('shares.group_name_help') }}</p></div>
+    <div class="fgroup-body">
+    <div>
+      <label class="visually-hidden" for="label">{{ t('shares.label') }}</label>
       <input class="form-control" id="label" name="label" value="{{ form.label }}" maxlength="120" aria-describedby="label-help">
       <div class="form-text" id="label-help">{{ t('shares.label_help') }}</div>
     </div>
+    </div></div>
 
-    <fieldset class="mb-4" aria-describedby="ways-in">
-      <legend class="form-label">{{ t('shares.who') }}</legend>
+    <div class="fgroup">
+    <div class="fgroup-head"><h2>{{ t('shares.who') }}</h2><p>{{ t('shares.group_who_help') }}</p></div>
+    <div class="fgroup-body">
+
+    <fieldset aria-describedby="ways-in">
+      <legend class="visually-hidden">{{ t('shares.who') }}</legend>
       <details class="ways-in mb-2" id="ways-in">
         <summary>{{ t('ways.title') }}</summary>
         <ul class="ways-list">
@@ -51,7 +59,7 @@
       </div>
     </fieldset>
 
-    <div class="mb-4 alert alert-warning" data-show-for="public">
+    <div class="alert alert-warning mb-0" data-show-for="public">
       <div class="d-flex gap-2 align-items-start">{{ icon('triangle-alert') }}<div>
         <strong>{{ t('shares.public_warning_title') }}</strong> {{ t('shares.public_warning') }}
         <div class="form-check mt-2">
@@ -61,7 +69,7 @@
       </div></div>
     </div>
 
-    <div class="mb-4" data-show-for="pin email email_pin">
+    <div data-show-for="pin email email_pin">
       <label class="form-label" for="recipients">{{ t('shares.recipients') }}</label>
       <textarea class="form-control" id="recipients" name="recipients" rows="4" aria-describedby="recipients-help" placeholder="anna@example.com&#10;ben@example.com"
                 data-recipients data-t-add="{{ t('shares.add_person') }}" data-t-remove="{{ t('shares.remove_person') }}" data-t-remove-short="{{ t('shares.remove_short') }}" data-placeholder="name@example.com">{{ form.recipients }}</textarea>
@@ -69,7 +77,7 @@
     </div>
 
     {% if mail_enabled %}
-    <div class="mb-4" data-show-for="email email_pin">
+    <div data-show-for="email email_pin">
       <div class="form-check mb-2">
         <input class="form-check-input" type="checkbox" id="send_invite" name="send_invite" value="1"{% if request.method != 'POST' or request.form.get('send_invite') %} checked{% endif %}>
         <label class="form-check-label fw-medium" for="send_invite">{{ t('shares.send_invite') }}</label>
@@ -80,7 +88,12 @@
     </div>
     {% endif %}
 
-    <div class="row g-3 mb-4">
+    </div></div>
+
+    <div class="fgroup">
+    <div class="fgroup-head"><h2>{{ t('shares.group_access') }}</h2><p>{{ t('shares.group_access_help') }}</p></div>
+    <div class="fgroup-body">
+    <div class="row g-3">
       <div class="col-sm-6">
         <label class="form-label" for="viewing_mode">{{ t('shares.viewing') }}</label>
         <select class="form-select" id="viewing_mode" name="viewing_mode">
@@ -112,7 +125,12 @@
     </div>
     {% endif %}
 
-    <details class="advanced mb-4"{% if form.slug or form.starts_on or form.max_opens or form.version_policy == 'latest' or form.pin_strategy == 'individual' %} open{% endif %}>
+    </div></div>
+
+    <div class="fgroup">
+    <div class="fgroup-head"><h2>{{ t('shares.group_more') }}</h2><p>{{ t('shares.group_more_help') }}</p></div>
+    <div class="fgroup-body">
+    <details class="advanced mt-0"{% if form.slug or form.starts_on or form.max_opens or form.version_policy == 'latest' or form.pin_strategy == 'individual' %} open{% endif %}>
       <summary>{{ t('shares.advanced') }}</summary>
       <div class="row g-3 mt-1">
         <fieldset class="col-12" data-show-for="pin email_pin">
@@ -165,7 +183,9 @@
       </div>
     </details>
 
-    <div class="d-flex gap-2">
+    </div></div>
+
+    <div class="form-foot">
       <button class="btn btn-primary">{{ icon('link') }}{{ t('shares.create') }}</button>
       <a class="btn btn-outline-secondary" href="{{ back }}">{{ t('action.cancel') }}</a>
     </div>

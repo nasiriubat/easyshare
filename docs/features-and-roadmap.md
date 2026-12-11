@@ -111,7 +111,7 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - An error log shows background problems, such as an email that could not be sent.
 - Events and refusal reasons are shown in plain words; the technical code stays in a tooltip and in the CSV.
 - The CSV export is safe to open in a spreadsheet: a cell can never run as a formula.
-- Activity is kept for 90 days and then removed.
+- Activity is kept for 365 days and the error log for 90 days by default; the owner can change both in Settings, or clear activity by hand (the clear itself stays recorded).
 - The "opened" email is sent once per person, and once per link for anonymous and shared-PIN viewers.
 - The overview also shows recent files, file counts by type, this week's numbers and the most opened files; a publisher sees only their own.
 - The error log is for the owner and admins, keeps the newest 500 entries and can be cleared.
