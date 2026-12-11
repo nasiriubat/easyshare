@@ -17,6 +17,8 @@ SCOPE_HELP = {
     "shares:write": "Create, change and revoke links and recipients; pause sharing",
     "shares:public": "Required in addition for anything that makes content public",
     "activity:read": "Read activity for files and links",
+    "users:manage": "List users, add guests and publishers, change their role, suspend them, remove a person's access. "
+                    "Works only for a token of an owner or admin.",
 }
 
 _ID = {"type": "string", "example": "3f2a9c1e5b7d4e8fa1b2c3d4e5f60718"}
@@ -99,6 +101,13 @@ SCHEMAS = {
         "actor_type": {"type": "string"}, "file_id": {**_ID, "nullable": True}, "version_id": {**_ID, "nullable": True},
         "link_id": {**_ID, "nullable": True}, "recipient_id": {**_ID, "nullable": True},
         "session": {"type": "string", "nullable": True}}},
+    "User": {"type": "object", "properties": {
+        "id": _ID, "email": {"type": "string"}, "name": {"type": "string"},
+        "role": {"type": "string", "enum": ["owner", "admin", "publisher", "guest"]},
+        "status": {"type": "string", "enum": ["pending", "active", "suspended"]},
+        "two_factor": {"type": "boolean"}, "last_login_at": _TIME, "created_at": _TIME}},
+    "Access": {"type": "object", "properties": {
+        "link": {"$ref": "#/components/schemas/Link"}, "name": {"type": "string"}, "shared_by": {"type": "string"}, "first_opened_at": _TIME}},
     "SharedItem": {"type": "object", "properties": {
         "name": {"type": "string"}, "kind": {"type": "string", "description": "A file kind, or `folder`."},
         "url": {"type": "string", "format": "uri"}, "shared_by": {"type": "string"}, "shared_at": _TIME, "expires_at": _TIME,
@@ -158,6 +167,7 @@ def _path(name: str) -> dict:
 
 FILE, VERSION, SHARE, RECIPIENT, FOLDER = (_path("file_id"), _path("version_id"), _path("share_id"),
                                            _path("recipient_id"), _path("folder_id"))
+USER = _path("user_id")
 _UPLOAD = {"required": True, "content": {"multipart/form-data": {"schema": _ref("FileCreateUpload")},
                                          "application/json": {"schema": _ref("FileCreateHtml")}}}
 _PUBLIC_NOTE = "Returns 409 if this would expose content publicly without `confirm_public` and the `shares:public` scope."
@@ -262,6 +272,32 @@ def build(server_url: str) -> dict:
                                                  SHARE, {"name": "format", "in": "query", "schema": {"type": "string", "enum": ["svg", "png"], "default": "svg"}}]}},
         "/shares/{share_id}/activity": {"get": _op("Activity for a link", "activity:read", _list("Event"), params=[SHARE],
                                                    paged=True, tag="Activity")},
+        "/users": {
+            "get": _op("List users", "users:manage", _list("User"), paged=True, tag="Users"),
+            "post": _op("Add a guest or a publisher", "users:manage", _ref("User"), status="201", tag="Users",
+                        description="A guest signs in with an emailed link. A publisher added here has no password and "
+                                    "signs in the same way; no setup link is returned. Admins cannot be added through the API.",
+                        body=_json({"type": "object", "required": ["email", "name"], "properties": {
+                            "email": {"type": "string"}, "name": {"type": "string"},
+                            "role": {"type": "string", "enum": ["guest", "publisher"], "default": "guest"}}})),
+        },
+        "/users/{user_id}": {
+            "get": _op("Get a user", "users:manage", _ref("User"), params=[USER], tag="Users"),
+            "patch": _op("Rename a user or switch between guest and publisher", "users:manage", _ref("User"), params=[USER],
+                         tag="Users", description="Changing the role signs the account out. An account that owns files "
+                                                  "cannot become a guest.",
+                         body=_json({"type": "object", "properties": {
+                             "name": {"type": "string"}, "role": {"type": "string", "enum": ["guest", "publisher"]}}})),
+        },
+        "/users/{user_id}/suspend": {"post": _op("Suspend a user", "users:manage", _ref("User"), params=[USER], tag="Users")},
+        "/users/{user_id}/reactivate": {"post": _op("Reactivate a user", "users:manage", _ref("User"), params=[USER], tag="Users")},
+        "/users/{user_id}/access": {
+            "get": _op("List the links that name a user's address", "users:manage", _list("Access"), params=[USER],
+                       paged=True, tag="Users"),
+            "delete": _op("Take a user off every link", "users:manage", {"type": "object", "properties": {
+                "removed": {"type": "integer"}}}, params=[USER], tag="Users",
+                description="The person is also signed out. Links themselves keep working for everyone else."),
+        },
         "/folders": {
             "get": _op("List your folders", "files:read", _list("Folder"), paged=True, tag="Folders"),
             "post": _op("Create a folder", "files:write", _ref("Folder"), status="201", tag="Folders",
@@ -296,7 +332,7 @@ def build(server_url: str) -> dict:
             "license": {"name": "MIT"},
         },
         "servers": [{"url": f"{server_url}/api/v1"}],
-        "tags": [{"name": "Files"}, {"name": "Links"}, {"name": "Folders"}, {"name": "Activity"}, {"name": "Documentation"}],
+        "tags": [{"name": "Files"}, {"name": "Links"}, {"name": "Folders"}, {"name": "Users"}, {"name": "Activity"}, {"name": "Documentation"}],
         "components": {
             "securitySchemes": {"bearer": {"type": "http", "scheme": "bearer", "description": "Personal API token"}},
             "schemas": SCHEMAS,

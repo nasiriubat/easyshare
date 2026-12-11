@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Managing guests. Users has a "What they can open" page per person, listing every link that names their address, with "Remove all access". A guest's page shows their own recent opens and downloads. The owner can switch sign-in by emailed link off under Settings.
+- API: users (`/users`, with the new `users:manage` permission, for owner and admin tokens): list, add a guest or publisher, change the role, suspend, reactivate, list and remove a person's access. It never creates an admin and never returns a password link. MCP has the same seven tools (30 in total).
+
 - More file types. Excel (`.xlsx`) and PowerPoint (`.pptx`) upload as download-only files; CSV, text and Markdown upload and open in a viewer that escapes every character (CSV as a table). A view-only link to a file that cannot be shown is refused, and the form offers "view and download" for such files.
 - Folder links can include subfolders (`include_subfolders`, chosen when the link is made; existing links are unchanged). Every rule about what a move, an upload or a publish would expose also looks at links on the folders above.
 - "Download all" on a folder link: one ZIP with the files in their subfolders, when the link allows downloading.

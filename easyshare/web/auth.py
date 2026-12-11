@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from ..db import db
 from ..models import User
-from ..services import ValidationError, audit, auth, ratelimit, users
+from ..services import ValidationError, audit, auth, ratelimit, settings, users
 from . import mailer
 from .hooks import (
     LANG_COOKIE,
@@ -32,6 +32,11 @@ def _client() -> str:
     return request.remote_addr or "unknown"
 
 
+def link_signin_on() -> bool:
+    """Emailed sign-in links need a working mail server and the owner's setting."""
+    return mailer.available() and bool(settings.get("link_signin"))
+
+
 def _home(user: User) -> str:
     return url_for("shared.index") if user.role == "guest" else url_for("admin.overview")
 
@@ -47,7 +52,7 @@ def login():
         return redirect(_home(g.user))
     next_url = safe_next(request.values.get("next"))
     if request.method == "GET":
-        return render_template("auth/login.html", next_url=next_url, error=None, can_reset=mailer.available(), can_link=mailer.available())
+        return render_template("auth/login.html", next_url=next_url, error=None, can_reset=mailer.available(), can_link=link_signin_on())
 
     pepper = cfg().credential_pepper
     email = request.form.get("email", "")
@@ -67,7 +72,7 @@ def login():
         audit.record("auth.login", actor_type="anonymous", result="denied", reason_code="bad_credentials")
         db.commit()
         return render_template("auth/login.html", next_url=next_url, error=_translate("login.invalid"),
-                               can_reset=mailer.available(), can_link=mailer.available()), 401
+                               can_reset=mailer.available(), can_link=link_signin_on()), 401
 
     if g.session is not None:
         auth.revoke_session(g.session)
@@ -92,7 +97,7 @@ def link_request():
     shared with (its guest account is made when the link is used). Owner and admin accounts
     never get one. The page answers the same way in every case and sends in the background,
     so neither its content nor its timing shows which addresses are known."""
-    if not mailer.available():
+    if not link_signin_on():
         abort(404)
     if g.user is not None:
         return redirect(_home(g.user))
@@ -125,9 +130,9 @@ def link_request():
 def link_use(token: str):
     """Opening the emailed link shows a button; pressing it signs in. The extra step keeps
     mail scanners that open every link from using it up, and it works exactly once."""
-    row = users.find_login_link(token)
+    row = users.find_login_link(token) if link_signin_on() else None
     if row is None:
-        return render_template("auth/link_invalid.html", can_link=mailer.available()), 410
+        return render_template("auth/link_invalid.html", can_link=link_signin_on()), 410
     if request.method == "GET":
         return render_template("auth/link_confirm.html", email=row.email_display)
 
@@ -135,7 +140,7 @@ def link_use(token: str):
     if user is None:
         audit.record("auth.login", actor_type="anonymous", result="denied", reason_code="link_refused")
         db.commit()
-        return render_template("auth/link_invalid.html", can_link=mailer.available()), 410
+        return render_template("auth/link_invalid.html", can_link=link_signin_on()), 410
     if g.session is not None:
         auth.revoke_session(g.session)
     stage = "totp_pending" if user.totp_enabled else "full"

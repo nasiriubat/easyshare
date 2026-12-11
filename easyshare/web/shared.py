@@ -17,4 +17,6 @@ bp = Blueprint("shared", __name__)
 @login_required
 def index():
     rows = shares.shared_with(g.user, cfg())
-    return render_template("admin/shared.html", rows=rows)
+    recent = shares.recent_for(g.user)
+    names = {share.id: (share.folder if share.folder_id else share.artifact).name for share, _recipient in rows}
+    return render_template("admin/shared.html", rows=rows, recent=[e for e in recent if e.share_id in names], names=names)

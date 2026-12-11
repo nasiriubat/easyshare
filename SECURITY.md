@@ -35,7 +35,8 @@ will get an answer within a week. Only the latest release is supported.
   the links that name their address and sign-out; every page for files, links, users and
   settings, and the whole API, is closed to them. The list shows only links that name their
   address and work right now, and each is opened through the link itself, so its end date,
-  view-or-download rule, PIN and revocation apply unchanged. Owner and admin accounts can
+  view-or-download rule, PIN and revocation apply unchanged. An admin can take a person off
+  every link at once, and the owner can switch emailed sign-in off entirely. Owner and admin accounts can
   never sign in by emailed link, and two-factor sign-in is still asked where it is on.
 - **Secrets at rest are encrypted.** Two-factor secrets and a mail password entered in
   Settings are encrypted with a key that lives only in `.env`, so a copy of the database

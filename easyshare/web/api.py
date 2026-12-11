@@ -21,8 +21,8 @@ from werkzeug.exceptions import HTTPException
 
 from .. import clock
 from ..db import db
-from ..models import ActivityEvent, Artifact, Folder, IdempotencyKey, Recipient, Share, Version
-from ..services import PermissionDenied, ValidationError, artifacts, folders, ratelimit, shares, tokens, uploads
+from ..models import ActivityEvent, Artifact, Folder, IdempotencyKey, Recipient, Share, User, Version
+from ..services import PermissionDenied, ValidationError, artifacts, folders, ratelimit, shares, tokens, uploads, users
 from .hooks import cfg
 
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
@@ -733,6 +733,101 @@ def share_activity(share_id: str):
 
 
 # --- Folders -------------------------------------------------------------------------------
+
+# --- Users --------------------------------------------------------------------------------
+# For owner and admin tokens. The API can add and change guests and publishers only: it never
+# makes an admin and never hands out a link that sets someone's password.
+
+API_ROLES = ("guest", "publisher")
+
+
+def user_json(u: User) -> dict:
+    return {"id": u.id, "email": u.email_display, "name": u.name, "role": u.role, "status": u.status,
+            "two_factor": u.totp_enabled, "last_login_at": iso(u.last_login_at), "created_at": iso(u.created_at)}
+
+
+def _user(user_id: str, manage: bool = True) -> User:
+    need("users:manage")
+    if g.user.role not in ("owner", "admin"):
+        raise PermissionDenied()
+    target = db.get(User, user_id)
+    if target is None:
+        raise ApiError(404, "not_found", "No such user")
+    if manage and (not users.can_manage(g.user, target) or target.role not in API_ROLES):
+        raise PermissionDenied()
+    return target
+
+
+@bp.get("/users")
+def list_users():
+    need("users:manage")
+    return jsonify(page([user_json(u) for u in users.visible_users(g.user)]))
+
+
+@bp.post("/users")
+@idempotent("users.create", "users:manage")
+def create_user():
+    need("users:manage")
+    data = only(body(), {"email", "name", "role"})
+    strings(data, "email", "name", "role")
+    role = data.get("role") or "guest"
+    if role not in API_ROLES:
+        raise ApiError(422, "invalid_role", "role must be guest or publisher")
+    user, _setup_link = users.create_user(g.user, str(data.get("email") or ""), str(data.get("name") or ""), role)
+    db.commit()
+    return jsonify(user_json(user)), 201
+
+
+@bp.get("/users/<user_id>")
+def get_user(user_id: str):
+    return jsonify(user_json(_user(user_id, manage=False)))
+
+
+@bp.patch("/users/<user_id>")
+def update_user(user_id: str):
+    target = _user(user_id)
+    data = only(body(), {"name", "role"})
+    strings(data, "name", "role")
+    role = data.get("role") or target.role
+    if role not in API_ROLES:
+        raise ApiError(422, "invalid_role", "role must be guest or publisher")
+    users.update_user(g.user, target, data.get("name") or target.name, role)
+    db.commit()
+    return jsonify(user_json(target))
+
+
+@bp.post("/users/<user_id>/suspend")
+def suspend_user(user_id: str):
+    target = _user(user_id)
+    users.suspend(g.user, target)
+    db.commit()
+    return jsonify(user_json(target))
+
+
+@bp.post("/users/<user_id>/reactivate")
+def reactivate_user(user_id: str):
+    target = _user(user_id)
+    users.reactivate(g.user, target)
+    db.commit()
+    return jsonify(user_json(target))
+
+
+@bp.get("/users/<user_id>/access")
+def user_access(user_id: str):
+    target = _user(user_id, manage=False)
+    return jsonify(page([{"link": share_json(share), "name": (share.folder if share.folder_id else share.artifact).name,
+                          "shared_by": share.creator.name, "first_opened_at": iso(recipient.first_opened_at)}
+                         for share, recipient in shares.grants_for(target.email_norm)]))
+
+
+@bp.delete("/users/<user_id>/access")
+def remove_user_access(user_id: str):
+    target = _user(user_id)
+    removed = shares.revoke_all_for(g.user, target.email_norm)
+    users.revoke_sessions(g.user, target)
+    db.commit()
+    return jsonify({"removed": removed})
+
 
 def folder_json(f: Folder) -> dict:
     return {"id": f.id, "name": f.name, "parent_id": f.parent_id, "owner_id": f.owner_id, "created_at": iso(f.created_at)}

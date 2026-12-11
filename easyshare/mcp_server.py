@@ -29,7 +29,8 @@ INSTRUCTIONS = (
     "Easy Share publishes files behind access-controlled links. Uploads are private drafts: publish a version, "
     "then create a link. Always ask the human to confirm before (1) creating a public link or publishing with "
     "confirm_public, (2) revoking or restoring a link, (3) adding or removing people on a link or emailing them, "
-    "(4) moving a file to the trash, or (5) anything else that changes who can see content. Prefer mode 'pin' or "
+    "(4) moving a file to the trash, (5) adding, suspending or changing a user or removing a person's access, or "
+    "(6) anything else that changes who can see content. Prefer mode 'pin' or "
     "'email' over 'public'. PINs are returned once when a link is created: show them to the human and tell them "
     "to send PINs separately from the link. Never put a PIN into an uploaded file or a link label."
 )
@@ -293,6 +294,45 @@ def send_invitations(client: Client, share_id: str) -> dict:
     return client.call("POST", f"/shares/{_seg(share_id)}/invitations")
 
 
+def list_users(client: Client, limit: int = 100, offset: int = 0) -> dict:
+    """Everyone with an account. Needs a token of an owner or admin with the users:manage permission."""
+    return client.call("GET", "/users", query={"limit": limit, "offset": offset})
+
+
+def add_user(client: Client, email: str, name: str, role: str = "guest") -> dict:
+    """Add a guest (opens only what is shared with them) or a publisher (can upload and share).
+    Both sign in with a link sent to their email. Admins cannot be added this way."""
+    return client.call("POST", "/users", {"email": email, "name": name, "role": role})
+
+
+def update_user(client: Client, user_id: str, name: str = "", role: str = "") -> dict:
+    """Rename a user, or switch them between guest and publisher. A role change signs them out."""
+    body = {key: value for key, value in (("name", name), ("role", role)) if value}
+    if not body:
+        raise EasyShareError(0, "bad_input", "Give a name or a role.")
+    return client.call("PATCH", f"/users/{_seg(user_id)}", body)
+
+
+def suspend_user(client: Client, user_id: str) -> dict:
+    """Stop a guest or publisher from signing in, and sign them out now."""
+    return client.call("POST", f"/users/{_seg(user_id)}/suspend")
+
+
+def reactivate_user(client: Client, user_id: str) -> dict:
+    """Let a suspended user sign in again."""
+    return client.call("POST", f"/users/{_seg(user_id)}/reactivate")
+
+
+def list_user_access(client: Client, user_id: str, limit: int = 100, offset: int = 0) -> dict:
+    """The links that name a user's email address: what they can open."""
+    return client.call("GET", f"/users/{_seg(user_id)}/access", query={"limit": limit, "offset": offset})
+
+
+def remove_user_access(client: Client, user_id: str) -> dict:
+    """Take a user off every link and sign them out. The links keep working for everyone else."""
+    return client.call("DELETE", f"/users/{_seg(user_id)}/access")
+
+
 def list_shared_with_me(client: Client, limit: int = 25, offset: int = 0) -> dict:
     """What other people shared with this account: links that work right now."""
     return client.call("GET", "/shared", query={"limit": limit, "offset": offset})
@@ -309,7 +349,8 @@ def get_access_logs(client: Client, artifact_id: str = "", share_id: str = "", l
 TOOLS = (upload_html, upload_artifact, list_artifacts, get_artifact, update_artifact, copy_artifact, trash_artifact,
          restore_artifact, create_version, publish_version, list_folders, create_folder,
          create_share_link, list_share_links, update_share_link, revoke_share_link, restore_share_link,
-         list_recipients, add_recipients, remove_recipient, send_invitations, list_shared_with_me, get_access_logs)
+         list_recipients, add_recipients, remove_recipient, send_invitations, list_shared_with_me, get_access_logs,
+         list_users, add_user, update_user, suspend_user, reactivate_user, list_user_access, remove_user_access)
 
 
 def build_server(client: Client):

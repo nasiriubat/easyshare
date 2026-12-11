@@ -1,0 +1,33 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ t('users.access') }}{% endblock %}
+{% block content %}
+{{ ui.crumbs([(t('nav.users'), url_for('admin.user_list')), (user.name, url_for('admin.user_edit', user_id=user.id)), (t('users.access'), '')]) }}
+<div class="page-head">
+  <div><h1>{{ t('users.access') }}</h1><p class="text-secondary mb-0">{{ t('users.access_intro', name=user.name, email=user.email_display) }}</p></div>
+  {% if rows %}
+  <form method="post" data-confirm="{{ t('users.access_confirm', name=user.name) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-danger">{{ icon('ban') }}{{ t('users.access_remove') }}</button>
+  </form>
+  {% endif %}
+</div>
+<section class="panel p-0">
+  {% if rows %}
+  <div class="table-responsive"><table class="table table-stack align-middle mb-0">
+    <thead><tr><th scope="col">{{ t('shares.target_column') }}</th><th scope="col">{{ t('shares.label') }}</th><th scope="col">{{ t('users.access_by') }}</th><th scope="col">{{ t('field.status') }}</th><th scope="col">{{ t('users.access_opened') }}</th></tr></thead>
+    <tbody>
+    {% for share, recipient, state in rows %}
+      {% set target = share.folder if share.folder_id else share.artifact %}
+      <tr>
+        <td class="cell-name">{{ icon('folder' if share.folder_id else kind_icon(target.kind, 'file')) }} {{ target.name }}</td>
+        <td><a href="{{ url_for('shares.detail', share_id=share.id) }}">{{ share.label }}</a></td>
+        <td class="text-secondary">{{ share.creator.name }}</td>
+        <td>{{ ui.share_state(state) }}{% if share.expires_at %}<div class="row-note ps-0 text-nowrap">{{ t('shares.until', when=share.expires_at|day) }}</div>{% endif %}</td>
+        <td class="text-secondary text-nowrap">{{ recipient.first_opened_at|day if recipient.first_opened_at else t('shares.not_opened') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="empty">{{ t('users.access_none', name=user.name) }}</p>{% endif %}
+</section>
+{% endblock %}

@@ -383,7 +383,7 @@ class OtpChallenge(Base):
 
 
 API_SCOPES = ("files:read", "files:write", "files:delete", "versions:publish", "shares:read", "shares:write",
-              "shares:public", "activity:read")
+              "shares:public", "activity:read", "users:manage")
 
 
 class ApiToken(Base):
