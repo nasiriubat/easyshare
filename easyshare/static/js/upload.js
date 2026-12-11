@@ -30,7 +30,8 @@
     item.state = state;
     var badge = item.row.querySelector("[data-row-state]");
     badge.textContent = text(state);
-    badge.className = "badge " + ({ ready: "badge-soft", done: "badge-status badge-status-active", failed: "badge-status badge-status-suspended" }[state] || "badge-status badge-status-pending");
+    // Quiet text for the normal steps; a badge only when something failed.
+    badge.className = state === "failed" ? "badge badge-status badge-status-suspended" : "text-secondary small";
     if (note !== undefined) item.row.querySelector("[data-row-note]").textContent = note;
     item.row.querySelector("[data-row-progress]").hidden = state !== "uploading";
   }
@@ -53,7 +54,6 @@
       row.querySelector("[data-row-name]").textContent = file.name;
       var remove = row.querySelector("[data-row-remove]");
       remove.setAttribute("aria-label", text("remove") + ": " + file.name);
-      remove.title = text("remove");
       remove.addEventListener("click", function () {
         if (busy) return;
         items.splice(items.indexOf(item), 1);

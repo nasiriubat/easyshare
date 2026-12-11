@@ -1,7 +1,12 @@
 {% extends "auth/base.html" %}
-{% block title %}{{ t('gate.title') }}{% endblock %}
+{% block title %}{{ t('gate.shared_title', sender=identity.sender, name=identity.name) if identity else t('gate.title') }}{% endblock %}
 {% block content %}
+{% if identity %}
+<h1 class="gate-title gate-title-identity">{{ t('gate.shared_title', sender=identity.sender, name=identity.name) }}</h1>
+<p class="gate-from">{{ t('gate.shared_note_folder' if identity.folder else 'gate.shared_note', site=site_name) }}</p>
+{% else %}
 <h1 class="gate-title">{{ t('gate.title') }}</h1>
+{% endif %}
 {% if simulation %}
   <div class="alert alert-info d-flex gap-2 align-items-start" role="note">{{ icon('eye') }}<div>{{ t('simulation.gate') }}
     <a href="{{ url_for('shares.preview_as_recipient', share_id=share_id, step='gate' if next_step != 'viewer' else 'viewer', gate=next_step if next_step != 'viewer' else none) }}">{{ t('simulation.next') }}</a> ·

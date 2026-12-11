@@ -12,8 +12,8 @@ from typing import Optional
 from sqlalchemy import delete, select, update
 
 from .. import clock
-from ..db import db
 from ..config import Config
+from ..db import db
 from ..models import Artifact, ContentLease, Session, Share, Version
 from ..security import hash_token, new_token
 from . import artifacts, auth, shares

@@ -14,7 +14,7 @@ from easyshare.models import API_SCOPES, ActivityEvent, ApiToken, Artifact, Shar
 from easyshare.openapi import build
 from easyshare.services import artifacts, tokens
 
-from .conftest import APP, Browser
+from .conftest import APP, PASSWORD, Browser
 from .test_files import PAGE, artifact_id, upload
 
 API = "/api/v1"
@@ -175,7 +175,7 @@ def test_upload_publish_share_revoke_round_trip(app, api):
     recipients = api.get(f"/shares/{link['id']}/recipients").get_json()["items"]
     assert recipients[0]["identity_verified_by_email"] is False
     assert api.call("DELETE", f"/shares/{link['id']}/recipients/{recipients[0]['id']}").get_json()["active"] is False
-    assert "Protected content" in visitor.get(f"/s/{slug}", follow_redirects=True).get_data(as_text=True)
+    assert 'class="gate-title' in visitor.get(f"/s/{slug}", follow_redirects=True).get_data(as_text=True)
 
     rotated = api.post(f"/shares/{link['id']}/rotate", json={"what": "url"}).get_json()["link"]
     assert rotated["url"] != link["url"] and visitor.get(f"/s/{slug}").status_code == 404
@@ -217,7 +217,7 @@ def test_validation_and_errors_are_uniform(app, api):
         (api.post(f"/files/{fid}/shares", json={"label": "x", "mode": "pin", "pin_strategy": "shared", "expires_at": "soon"}), 422),
         (api.post(f"/files/{fid}/shares", json={"label": "x", "mode": "email", "recipients": ["a@example.com"]}), 422),
         (api.get("/files/does-not-exist"), 404),
-        (api.get("/files?limit=abc"), 400),
+        (api.get("/files?limit=abc"), 422),
         (api.call("PUT", "/files"), 405),
         (api.get("/unknown"), 404),
     ]
@@ -316,13 +316,13 @@ def test_api_page_tokens_and_download(app, browser, owner, make_user):
         assert yaml.safe_load(user.get("/admin/api/openapi.yaml?download=1").get_data(as_text=True)) == build(APP)
 
     browser.login("owner@example.com")
-    created = browser.post("/admin/api/tokens", {"label": "CI", "days": "30", "scopes": ["files:read", "shares:read"]},
+    created = browser.post("/admin/api/tokens", {"label": "CI", "days": "30", "scopes": ["files:read", "shares:read"], "current_password": PASSWORD},
                            form_page="/admin/api")
     raw = re.search(r'id="new-token" value="(es_[A-Za-z0-9_-]+)"', created.get_data(as_text=True)).group(1)
     assert Api(app, raw).get("/files").status_code == 200 and Api(app, raw).get("/files/x/activity").status_code == 403
     assert raw not in browser.get("/admin/api").get_data(as_text=True), "the token is shown once"
-    assert browser.post("/admin/api/tokens", {"label": "none", "days": "30"}, form_page="/admin/api").status_code == 422
-    assert browser.post("/admin/api/tokens", {"label": "bad", "days": "30", "scopes": ["root"]}, form_page="/admin/api").status_code == 422
+    assert browser.post("/admin/api/tokens", {"label": "none", "days": "30", "current_password": PASSWORD}, form_page="/admin/api").status_code == 422
+    assert browser.post("/admin/api/tokens", {"label": "bad", "days": "30", "scopes": ["root"], "current_password": PASSWORD}, form_page="/admin/api").status_code == 422
 
     other = Browser(app)
     other.login("pub@example.com")
@@ -469,3 +469,21 @@ def test_wrong_json_types_are_422_not_500(app, api):
         api.post("/files", json={"name": 1, "html": "<p>x</p>"}),
     ]
     assert [r.status_code for r in cases] == [422] * len(cases)
+
+
+def test_one_function_builds_a_share_input_from_an_api_body_or_a_form():
+    from datetime import datetime
+
+    from easyshare.services import ValidationError, shares
+
+    when = datetime(2030, 1, 1)
+    from_api = shares.share_input({"label": "L", "mode": "email", "recipients": ["a@example.com", {"email": "b@example.com"}],
+                                   "watermark": True, "max_opens": 3, "expires_at": when, "unknown": 1})
+    from_form = shares.share_input({"label": " L ", "mode": "email", "pin_strategy": "", "recipients": "a@example.com\nb@example.com",
+                                    "viewing_mode": "", "version_policy": "", "watermark": "1", "confirm_public": False,
+                                    "max_opens": " 3 ", "expires_at": when, "expiry": "custom"})
+    assert from_api == from_form == shares.ShareInput(label="L", mode="email", recipients="a@example.com\nb@example.com",
+                                                      watermark=True, max_opens=3, expires_at=when)
+    assert shares.share_input({"mode": "pin", "max_opens": ""}).max_opens is None
+    with pytest.raises(ValidationError):
+        shares.share_input({"mode": "pin", "max_opens": "many"})

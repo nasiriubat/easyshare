@@ -5,10 +5,9 @@ import io
 import json
 
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_file, url_for
-
-from ..db import db
 from sqlalchemy import select
 
+from ..db import db
 from ..models import ActivityEvent, Artifact, ContentLease
 from ..services import PermissionDenied, ValidationError, artifacts, audit, folders, leases, shares, uploads
 from .hooks import cfg, login_required
@@ -200,7 +199,7 @@ def detail(artifact_id: str):
         lease, token = leases.issue(g.session, artifact, latest, "admin_preview")
         db.commit()
         frame_url = f"{conf.content_url}/c/{token}/{leases.frame_path(artifact, latest, g.get('theme'))}"
-    from .manage import _names, who   # the same names and identities as the Activity page
+    from .manage import _names, who  # the same names and identities as the Activity page
 
     recent = list(db.scalars(select(ActivityEvent).where(ActivityEvent.artifact_id == artifact.id)
                              .order_by(ActivityEvent.occurred_at.desc()).limit(6)))

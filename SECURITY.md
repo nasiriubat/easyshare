@@ -110,3 +110,7 @@ will get an answer within a week. Only the latest release is supported.
 - Back up the secret keys separately from the data.
 - Turn on two-factor sign-in for every administrator.
 - Set `EASYSHARE_ALLOW_PUBLIC=0` if public links are never appropriate for you.
+- Give an AI agent (MCP) a token with only what it needs. Leave out `shares:public` and
+  `users:manage` unless you have a reason. File names and other text the agent reads can be
+  written by outsiders, for example people who send files in through a link, and may try to
+  give the agent instructions.

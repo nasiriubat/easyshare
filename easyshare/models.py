@@ -54,6 +54,8 @@ class User(Timestamps, Base):
     # off | daily | weekly: one summary email about the account's links instead of one email per event.
     digest: Mapped[str] = mapped_column(String(8), default="off", server_default="off")
     digest_sent_at: Mapped[Optional[datetime]] = mapped_column()
+    # IANA zone name such as "Europe/Helsinki"; empty means the installation's zone (Settings).
+    timezone: Mapped[Optional[str]] = mapped_column(String(64))
 
     @property
     def totp_enabled(self) -> bool:
@@ -197,7 +199,7 @@ class RateLimit(Base):
 
 
 # "text" is CSV, plain text and Markdown (shown as escaped text); "office" is Excel and PowerPoint (download only).
-ARTIFACT_KINDS = ("html", "site", "pdf", "docx", "image", "text", "office")
+ARTIFACT_KINDS = ("html", "site", "pdf", "docx", "image", "text", "office", "video")
 
 
 class Folder(Timestamps, Base):
@@ -355,6 +357,11 @@ class Share(Timestamps, Base):
     created_via: Mapped[str] = mapped_column(String(8), default="app", server_default="app")
     public_confirmed_at: Mapped[Optional[datetime]] = mapped_column()
     first_opened_at: Mapped[Optional[datetime]] = mapped_column()
+    # The PIN and email pages say what is being opened and who shared it. Off, they say only
+    # "Protected content", as before.
+    show_identity: Mapped[bool] = mapped_column(default=True, server_default="1")
+    # When the owner was last told about many refused attempts on this link (at most hourly).
+    attempts_alerted_at: Mapped[Optional[datetime]] = mapped_column()
 
     artifact: Mapped[Optional[Artifact]] = relationship()
     folder: Mapped[Optional[Folder]] = relationship()

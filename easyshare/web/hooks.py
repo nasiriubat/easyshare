@@ -25,20 +25,53 @@ THEMES = ("system", "light", "dark")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Everything a guest account may request outside the links shared with it (/s/...).
 GUEST_ENDPOINTS = {"shared.index", "auth.logout", "auth.set_language", "auth.set_theme", "static", "branding.logo",
-                   "branding.theme"}
+                   "branding.theme", "branding.manifest"}
 TOTP_SETUP_ENDPOINTS = {"admin.profile", "admin.profile_totp", "admin.profile_password", "auth.logout", "auth.set_language",
-                        "auth.set_theme", "static", "branding.theme", "branding.logo", None}
+                        "auth.set_theme", "static", "branding.theme", "branding.logo", "branding.manifest", None}
 ICON_DIR = Path(__file__).parent.parent / "static" / "icons"
 _ICON_NAME = re.compile(r"^[a-z0-9-]+$")
 _icon_cache: dict[str, str] = {}
 KIND_ICONS = {"html": "file-code", "site": "globe", "pdf": "file-text", "docx": "file-text", "image": "image",
-              "text": "file-text", "office": "file"}
+              "text": "file-text", "office": "file", "video": "file"}
+# The file's own type, from its name's ending, in plain words. Kinds that hold one type only
+# need no entry here; the label falls back to the kind's own name.
+TYPE_BY_SUFFIX = {
+    ".xlsx": "excel", ".xlsm": "excel", ".xls": "excel_old", ".pptx": "powerpoint", ".ppsx": "powerpoint",
+    ".ppt": "powerpoint_old", ".doc": "word_old", ".docx": "word", ".odt": "odt", ".ods": "ods", ".odp": "odp",
+    ".csv": "csv", ".tsv": "csv", ".md": "markdown", ".markdown": "markdown", ".txt": "text", ".json": "json",
+    ".pdf": "pdf", ".zip": "site", ".html": "html", ".htm": "html",
+    ".mp4": "video", ".m4v": "video", ".mov": "video", ".webm": "video", ".mkv": "video", ".avi": "video",
+    ".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image", ".webp": "image", ".svg": "image",
+    ".avif": "image",
+}
+
+
+def file_type_label(artifact, say) -> str:
+    """Plain name of a file's type. Uses the newest version's original file name."""
+    from pathlib import PurePosixPath
+
+    versions = getattr(artifact, "versions", None) or []
+    name = versions[0].original_name if versions else ""
+    suffix = PurePosixPath(name or "").suffix.lower()
+    found = TYPE_BY_SUFFIX.get(suffix)
+    if found == "image":
+        return say("filetype.image", format=suffix[1:].upper().replace("JPEG", "JPG"))
+    if found:
+        return say("filetype." + found)
+    text = say("kind." + artifact.kind)
+    return artifact.kind if text == "kind." + artifact.kind else text
 
 
 def cfg() -> Config:
     """The configuration for this request, with email from the settings page when .env has none."""
     if "effective_cfg" not in g:
-        g.effective_cfg = settings.effective_config(current_app.config["ES"])
+        conf = settings.effective_config(current_app.config["ES"])
+        if conf.mail_enabled and not conf.mail_from_name:
+            # Emails come from the site's own name, the name people see on its pages.
+            from dataclasses import replace
+
+            conf = replace(conf, mail_from_name=settings.get("site_name"))
+        g.effective_cfg = conf
     return g.effective_cfg
 
 
@@ -193,11 +226,12 @@ def register(app: Flask) -> None:
             response.set_cookie(
                 CSRF_COOKIE, g.csrf_cookie, httponly=True, secure=not conf.dev, samesite="Lax", path="/"
             )
-        response.headers["Content-Security-Policy"] = (
+        # A response that set its own policy (downloads and QR images carry "sandbox") keeps it.
+        response.headers.setdefault("Content-Security-Policy", (
             "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
             f"font-src 'self'; connect-src 'self'; frame-src {conf.content_origin}; "
             "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-        )
+        ))
         response.headers["X-Content-Type-Options"] = "nosniff"
         # same-origin, not no-referrer: the latter makes browsers send "Origin: null" on
         # form posts, which would defeat the Origin check above.
@@ -216,6 +250,16 @@ def register(app: Flask) -> None:
         if exc is not None:
             db.rollback()
         db.remove()
+
+    def _now():
+        from .. import clock
+
+        return clock.now()
+
+    def _zone_label() -> str:
+        from .. import clock, timezones
+
+        return timezones.abbreviation(clock.now(), _zone())
 
     @app.context_processor
     def _context():
@@ -264,6 +308,9 @@ def register(app: Flask) -> None:
             "has_logo": settings.logo_path(cfg()).is_file() if "site_name" in g else False,
             "totp_required": bool(settings.get("require_totp")) if "site_name" in g else False,
             "kind_icon": KIND_ICONS.get,
+            "zone_name": lambda: _zone_label(),
+            "now_utc": _now,
+            "theme_color": (settings.get("accent") or "#0f766e") if "site_name" in g else "#0f766e",
             "nav_folders": (lambda: folders.tree_for(g.user)) if g.get("user") else (lambda: []),
             "nav_shared": (lambda: len(shares.shared_with(g.user, cfg()))) if g.get("user") else (lambda: 0),
             "nav_errors": errors.count if g.get("user") and g.user.role in ("owner", "admin") else (lambda: 0),
@@ -277,10 +324,74 @@ def register(app: Flask) -> None:
                 return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
             size /= 1024
 
+    def _zone():
+        """The zone this request shows times in: the signed-in person's, else the installation's."""
+        if "tz" not in g:
+            from .. import timezones
+
+            g.tz = timezones.zone_for(g.get("user")) if "site_name" in g else timezones.zone(None)
+        return g.tz
+
+    def _say(key, **params):
+        return translator.translate(g.get("locale", "en"), key, **params)
+
     @app.template_filter("day")
     def _day(value):
-        return value.strftime("%Y-%m-%d") if value else "—"
+        from .. import timezones
+
+        return timezones.day(value, _zone())
+
+    @app.template_filter("ago")
+    def _ago(value):
+        """A time the way people say it: "just now", "3 days ago", "in 30 days", "tomorrow".
+        Further than a week back or two months ahead, it is the date. Days are counted in the
+        reader's time zone, so "yesterday" means their yesterday."""
+        if not value:
+            return "—"
+        from .. import clock, timezones
+
+        tz = _zone()
+        now = clock.now()
+        seconds = (now - value).total_seconds()
+        days = (timezones.local(now, tz).date() - timezones.local(value, tz).date()).days
+        if seconds >= 0:
+            if seconds < 60:
+                return _say("time.just_now")
+            if seconds < 3600:
+                return _say("time.minutes_ago", n=int(seconds // 60))
+            if days == 0:
+                return _say("time.hours_ago", n=int(seconds // 3600))
+            if days == 1:
+                return _say("time.yesterday")
+            if days < 7:
+                return _say("time.days_ago", n=days)
+            return timezones.day(value, tz)
+        ahead, days = -seconds, -days
+        if ahead < 3600:
+            return _say("time.in_minutes", n=max(round(ahead / 60), 1))
+        if days == 0:
+            return _say("time.in_hours", n=int(ahead // 3600))
+        if days == 1:
+            return _say("time.tomorrow")
+        if days <= 60:
+            return _say("time.in_days", n=days)
+        return timezones.day(value, tz)
 
     @app.template_filter("dt")
     def _dt(value):
-        return value.strftime("%Y-%m-%d %H:%M") + " UTC" if value else "—"
+        """The exact time in the reader's zone, with the zone's short name: 2026-12-11 14:05 EET."""
+        from .. import timezones
+
+        return timezones.stamp(value, _zone())
+
+    @app.template_filter("local_input")
+    def _local_input(value, fmt="%Y-%m-%d"):
+        """A stored time as the value of a date or datetime-local field, in the reader's zone."""
+        from .. import timezones
+
+        return timezones.local(value, _zone()).strftime(fmt) if value else ""
+
+    @app.template_filter("file_type")
+    def _file_type(artifact):
+        """The real type in plain words: "Excel workbook", "Image (PNG)", not "Excel or PowerPoint"."""
+        return file_type_label(artifact, _say)

@@ -30,6 +30,8 @@ DEFAULTS: dict[str, Any] = {
     "webhook_url": "", "webhook_enabled": False, "webhook_secret_enc": "",
     "default_expiry": "30",   # how long a new link lasts unless its maker chooses: days, or "never"
     "link_signin": True,   # people without a password sign in with a one-time emailed link
+    "timezone": "UTC",     # the zone shown times and typed dates use; each account may choose its own
+    "selfcheck_sent_at": "",   # when the weekly "something needs a look" email last went out (UTC, ISO)
     # Email, used only when .env does not configure it.
     "mail_enabled": False,
     "mail_host": "",
@@ -110,6 +112,13 @@ def update(actor: User, changes: dict[str, Any]) -> None:
         if str(changes["default_expiry"]) not in EXPIRY_CHOICES:
             raise ValidationError("settings.error.default_expiry")
         clean["default_expiry"] = str(changes["default_expiry"])
+    if "timezone" in changes:
+        from ..timezones import valid
+
+        zone = str(changes["timezone"]).strip()
+        if not valid(zone):
+            raise ValidationError("settings.error.timezone")
+        clean["timezone"] = zone
     for flag in ("allow_public", "require_totp", "link_signin"):
         if flag in changes:
             clean[flag] = bool(changes[flag])

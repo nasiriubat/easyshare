@@ -5,6 +5,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1
 
+# Time zone names (Settings, Region) need the zone database; slim images may not carry it.
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir uv==0.11.19
 
 WORKDIR /app

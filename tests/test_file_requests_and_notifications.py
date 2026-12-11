@@ -19,7 +19,7 @@ from easyshare.services import ValidationError, folders, shares, webhooks
 from .conftest import APP, Browser
 from .test_api import Api, api, make_token  # noqa: F401
 from .test_shares import cfg, content, enter_pin, events, frame_path, make_share, open_link, outbox, published  # noqa: F401
-from .test_step2 import XLSX, add_file
+from .test_file_types_and_folder_links import XLSX, add_file
 
 
 @pytest.fixture()
@@ -87,12 +87,66 @@ def test_bad_files_are_refused_and_good_ones_in_the_same_batch_still_arrive(app,
 
 
 def test_a_link_stops_taking_files_at_its_cap(app, cfg, inbox, monkeypatch):
-    monkeypatch.setattr(shares, "UPLOADS_PER_LINK", 2)
+    monkeypatch.setattr(shares.access, "UPLOADS_PER_LINK", 2)  # claim_upload reads it from shares.access
     _sid, slug, reveal = make_share(app, cfg, folder_id=inbox, allow_upload=True)
     visitor = through(app, slug, reveal.shared_pin)
     send(visitor, slug, [("a.txt", b"a"), ("b.txt", b"b"), ("c.txt", b"c")])
     with app.app_context():
         assert sorted(a.name for a in db.scalars(select(Artifact))) == ["a", "b"]
+
+
+def test_a_link_stops_taking_files_when_its_byte_budget_is_spent(app, cfg, inbox, monkeypatch):
+    monkeypatch.setattr(shares.access, "UPLOAD_BYTES_PER_LINK", 10)
+    sid, slug, reveal = make_share(app, cfg, folder_id=inbox, allow_upload=True)
+    visitor = through(app, slug, reveal.shared_pin)
+    send(visitor, slug, [("a.txt", b"12345678"), ("b.txt", b"12345678"), ("c.txt", b"123")])
+    page = visitor.get(f"/s/{slug}").get_data(as_text=True)
+    assert "This link cannot take in more files" in page, "the sender sees why"
+    with app.app_context():
+        assert sorted(a.name for a in db.scalars(select(Artifact))) == ["a"], "each file is checked at its exact size"
+        share = db.get(Share, sid)
+        assert shares.received_bytes(share, cfg) == 8
+        with pytest.raises(ValidationError) as spent:
+            shares.check_upload_room(share, cfg, adding=3)
+        assert spent.value.key == "upload.error.link_quota"
+    send(visitor, slug, [("d.txt", b"12")])
+    with app.app_context():
+        assert sorted(a.name for a in db.scalars(select(Artifact))) == ["a", "d"], "a file that fits still comes in"
+
+
+def test_an_unpacked_website_counts_at_its_unpacked_size(app, cfg, inbox):
+    from .test_files import make_zip
+
+    sid, slug, reveal = make_share(app, cfg, folder_id=inbox, allow_upload=True)
+    page = b"<h1>" + b"x" * 200_000 + b"</h1>"
+    send(through(app, slug, reveal.shared_pin), slug, [("site.zip", make_zip({"index.html": page}))])
+    with app.app_context():
+        version = db.scalar(select(Artifact)).versions[0]
+        assert version.size_bytes < 10_000, "compresses well"
+        assert shares.received_bytes(db.get(Share, sid), cfg) >= len(page) + version.size_bytes
+
+
+def test_the_owner_has_one_budget_for_received_files_not_yet_kept(app, cfg, owner, inbox, monkeypatch):
+    monkeypatch.setattr(shares.access, "UPLOAD_BYTES_PER_OWNER", 10)
+    _sid, first, first_reveal = make_share(app, cfg, folder_id=inbox, allow_upload=True)
+    sid, second, second_reveal = make_share(app, cfg, folder_id=inbox, allow_upload=True)
+    send(through(app, first, first_reveal.shared_pin), first, [("a.txt", b"12345678")])
+    other = through(app, second, second_reveal.shared_pin)
+    send(other, second, [("c.txt", b"123")])
+    assert "too many unsorted files" in other.get(f"/s/{second}").get_data(as_text=True)
+    with app.app_context():
+        assert sorted(a.name for a in db.scalars(select(Artifact))) == ["a"]
+        with pytest.raises(ValidationError) as spent:
+            shares.check_upload_room(db.get(Share, sid), cfg, adding=3)
+        assert spent.value.key == "upload.error.owner_quota"
+        from easyshare.services import artifacts
+
+        for artifact in db.scalars(select(Artifact)):   # keeping the files frees the room
+            artifacts.publish(db.merge(owner), artifact, artifact.versions[0])
+        db.commit()
+    send(other, second, [("c.txt", b"123")])
+    with app.app_context():
+        assert sorted(a.name for a in db.scalars(select(Artifact))) == ["a", "c"]
 
 
 def test_file_requests_are_never_public_and_only_for_folders(app, cfg, inbox, published):

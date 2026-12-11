@@ -1,7 +1,13 @@
+# Runs on every push and pull request, and once a week so that a newly published flaw in a
+# dependency is noticed even when nobody pushes.
 name: CI
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "17 5 * * 1"   # Mondays 05:17 UTC
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -9,4 +15,74 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen --extra mcp --python 3.12
+      - name: Code checker
+        run: uv run ruff check
       - run: uv run pytest -q
+
+  # Known flaws in the exact versions in uv.lock, including the MCP extra and the dev tools.
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv export --frozen --all-extras --no-emit-project --format requirements-txt > requirements-audit.txt
+      - run: uvx pip-audit -r requirements-audit.txt --strict
+
+  # A real browser against a running Easy Share: the sandbox around uploaded pages, and the
+  # main pages at phone width. Chromium only; Firefox and WebKit are checked by hand
+  # (see CONTRIBUTING.md).
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # A throwaway install on the runner. These are not secrets.
+      EASYSHARE_ADMIN_EMAIL: ci@example.org
+      EASYSHARE_ADMIN_NAME: CI Owner
+      EASYSHARE_ADMIN_PASSWORD: ci-check-password-123
+      EASYSHARE_PASSWORD: ci-check-password-123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          # The test server still runs when the job ends; pruning the cache would wait for it.
+          prune-cache: false
+      - run: uv sync --frozen --python 3.12
+      - name: Set up a test install with a few files, a folder and a PIN link
+        run: |
+          uv run easyshare init --app-url http://localhost:8000 --content-url http://127.0.0.1:8001 \
+            --data-dir "$RUNNER_TEMP/easyshare-data"
+          uv run easyshare migrate
+          uv run easyshare user ensure-owner
+          uv run python tests/browser/layout_check.py --seed
+      - name: Install Chromium
+        run: uv run --with playwright python -m playwright install --with-deps chromium
+      - name: Start Easy Share
+        run: |
+          uv run easyshare serve > "$RUNNER_TEMP/server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/server.pid"
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/healthz > /dev/null 2>&1 \
+               && curl -fsS http://127.0.0.1:8001/healthz > /dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Easy Share did not start:"; cat "$RUNNER_TEMP/server.log"; exit 1
+      - name: Uploaded pages stay in their sandbox
+        run: |
+          uv run --with playwright python tests/browser/isolation_check.py \
+            --url http://localhost:8000 --email "$EASYSHARE_ADMIN_EMAIL" --engines chromium
+      - name: Main pages fit a phone screen
+        run: |
+          uv run --with playwright python tests/browser/layout_check.py \
+            --url http://localhost:8000 --email "$EASYSHARE_ADMIN_EMAIL" --screenshots "$RUNNER_TEMP/screenshots"
+      - name: Stop Easy Share
+        if: always()
+        run: pkill -f "easyshare serve" || true
+      - name: Keep pictures of the pages that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-layout-failures
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore

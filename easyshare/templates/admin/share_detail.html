@@ -2,19 +2,23 @@
 {% block title %}{{ share.label }}{% endblock %}
 {% block content %}
 {% set target = share.artifact or share.folder %}
+{% set gone = share.artifact is not none and share.artifact.trashed_at is not none %}
+{% set editable = state != 'revoked' %}
+{% set has_people = share.mode != 'public' %}
+{% set lists_people = share.mode != 'public' and (share.recipients or share.mode != 'pin' or share.pin_strategy == 'individual') %}
+{% if reveal %}<div hidden data-replace-url="{{ url_for('shares.detail', share_id=share.id) }}"></div>{% endif %}
 {{ ui.crumbs(crumb_trail(share=share)) }}
 <div class="page-head">
-  <div class="d-flex align-items-center gap-2 flex-wrap"><h1>{{ share.label }}</h1>{{ ui.share_state(state) }}{{ ui.mode_badge(share.mode, share.pin_strategy) }}</div>
+  <div class="min-w-0"><h1>{{ share.label }}</h1></div>
   <div class="form-actions">
-    <a class="btn btn-outline-secondary" href="{{ url_for('manage.activity', link=share.id) }}">{{ icon('activity') }}{{ t('nav.activity') }}</a>
     <a class="btn btn-outline-secondary" href="{{ url_for('shares.preview_as_recipient', share_id=share.id) }}">{{ icon('eye') }}{{ t('simulation.open') }}</a>
-    {% if state != 'revoked' %}
+    {% if editable %}
     <form method="post" action="{{ url_for('shares.duplicate', share_id=share.id) }}"{% if share.mode == 'public' %} data-confirm="{{ t('shares.confirm_duplicate_public') }}"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if share.mode == 'public' %}<input type="hidden" name="confirm_public" value="1">{% endif %}
       <button class="btn btn-outline-secondary">{{ icon('copy') }}{{ t('shares.duplicate') }}</button>
     </form>
-    {% elif share.artifact is not none and share.artifact.trashed_at is not none %}
+    {% elif gone %}
     <a class="btn btn-outline-secondary" href="{{ url_for('manage.trash') }}">{{ icon('trash-2') }}{{ t('nav.trash') }}</a>
     {% else %}
     <form method="post" action="{{ url_for('shares.action', share_id=share.id, action='restore') }}" data-confirm="{{ t('shares.confirm_restore_public' if share.mode == 'public' else 'shares.confirm_restore', label=share.label) }}">
@@ -23,85 +27,85 @@
       <button class="btn btn-primary">{{ icon('rotate-ccw') }}{{ t('shares.restore') }}</button>
     </form>
     {% endif %}
+    {% call ui.more_menu(t('shares.more_actions'), 'btn btn-outline-secondary') %}
+      <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#qr-dialog">{{ icon('qr-code') }}{{ t('shares.qr') }}</button>
+      {% if editable %}<button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#preset-dialog">{{ icon('star') }}{{ t('presets.save_as_short') }}</button>{% endif %}
+      {{ ui.menu_link('activity', t('shares.activity_log'), url_for('manage.activity', link=share.id)) }}
+    {% endcall %}
   </div>
 </div>
 
-{% if share.artifact is not none and share.artifact.trashed_at is not none %}
+{% if gone %}
 <div class="alert alert-warning d-flex gap-2 align-items-start" role="status">{{ icon('info') }}<div>{{ t('shares.error.file_deleted') }}</div></div>
 {% endif %}
-<section class="panel" aria-labelledby="link-heading">
-  <h2 id="link-heading" class="panel-title">{{ t('shares.link') }}</h2>
-  <div class="input-group mb-3">
-    <input class="form-control font-monospace" id="share-url" value="{{ url }}" readonly aria-label="{{ t('shares.url') }}">
+
+{# The address and its state. Right after creating or a new PIN, the secrets are shown here once. #}
+<section class="panel link-head{% if reveal %} link-head-new{% endif %}" aria-label="{{ t('shares.link') }}">
+  {% if reveal %}
+  <div class="link-head-message" tabindex="-1" data-autofocus>
+    {{ icon('check') }}<div><div class="fw-semibold">{{ t('shares.created_title') if created else t('shares.new_secret_title') }}</div>
+    {% if created %}<div>{{ t('shares.created', label=share.label) }}</div>{% endif %}
+    {% if invited %}<div>{{ t('shares.invited_now', count=invited) }}</div>{% endif %}</div>
+  </div>
+  {% endif %}
+  <label class="visually-hidden" for="share-url">{{ t('shares.url') }}</label>
+  <div class="input-group">
+    <input class="form-control font-monospace" id="share-url" value="{{ url }}" readonly>
     <button class="btn btn-outline-secondary" type="button" data-copy="#share-url" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
   </div>
-  <div class="qr-row">
-    <img class="qr-image" src="{{ url_for('manage.share_qr', share_id=share.id, fmt='svg') }}" alt="{{ t('shares.qr_alt') }}" width="132" height="132">
-    <div>
-      <div class="fw-medium">{{ t('shares.qr') }}</div>
-      <div class="text-secondary small mb-2">{{ t('shares.qr_help') }}</div>
-      <div class="form-actions">
-        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('manage.share_qr', share_id=share.id, fmt='png', download=1) }}">{{ icon('download') }}PNG</a>
-        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('manage.share_qr', share_id=share.id, fmt='svg', download=1) }}">{{ icon('download') }}SVG</a>
-      </div>
+  {% if reveal and reveal.shared_pin %}
+    <label class="form-label mt-3" for="shared-pin">{{ t('shares.shared_pin') }}</label>
+    <div class="input-group pin-group">
+      <input class="form-control code-input" id="shared-pin" value="{{ reveal.shared_pin }}" readonly>
+      <button class="btn btn-outline-secondary" type="button" data-copy="#shared-pin" data-copied="{{ t('action.copied') }}">{{ icon('copy') }}<span>{{ t('action.copy') }}</span></button>
     </div>
+  {% endif %}
+  {% if reveal and reveal.recipient_pins %}
+    <h2 class="h6 mt-3 mb-2">{{ t('shares.personal_pins') }}</h2>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0 pin-table" id="pin-table">
+      <thead><tr><th scope="col">{{ t('shares.recipient') }}</th><th scope="col">{{ t('gate.pin') }}</th></tr></thead>
+      <tbody>{% for label, pin in reveal.recipient_pins %}<tr><td>{{ label }}</td><td class="font-monospace">{{ pin }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  {% endif %}
+  {% if reveal and (reveal.shared_pin or reveal.recipient_pins) %}
+    <div class="alert alert-warning d-flex gap-2 align-items-start mt-3 mb-0" role="status">{{ icon('triangle-alert') }}<div>{{ t('shares.pin_once') }}</div></div>
+  {% endif %}
+  <div class="link-facts">
+    {{ ui.share_state(state) }}
+    {% if share.max_opens and share.opens_used >= share.max_opens %}<span class="badge badge-status badge-status-suspended">{{ t('shares.used_up') }}</span>{% endif %}
+    <span>{% if share.starts_at and state == 'scheduled' %}<span title="{{ share.starts_at|dt }}">{{ t('shares.starts_at', when=share.starts_at|ago) }}</span> · {% endif %}{% if share.expires_at %}<span title="{{ share.expires_at|dt }}">{{ t('shares.ended_at' if share.expires_at <= now_utc() else 'shares.ends_at', when=share.expires_at|ago) }}</span>{% else %}{{ t('shares.no_end') }}{% endif %}</span>
   </div>
-  <dl class="meta">
-    <dt>{{ t('shares.target') }}</dt><dd>{{ icon('folder' if share.folder_id else kind_icon(target.kind, 'file')) }} {{ target.name }}{% if share.artifact_id %} · {{ t('version_policy.' ~ share.version_policy) }}{% if share.fixed_version %} (v{{ share.fixed_version.number }}){% endif %}{% endif %}</dd>
-    <dt>{{ t('shares.who') }}</dt><dd>{{ t('mode.pin_individual') if share.mode == 'pin' and share.pin_strategy == 'individual' else t('mode.' ~ share.mode) }}{% if share.pin_strategy and share.mode != 'pin' %} · {{ t('pin.' ~ share.pin_strategy) }}{% endif %}</dd>
-    {% if share.folder_id %}<dt>{{ t('shares.receiving') }}</dt><dd>{{ t('shares.receiving_yes', count=share.uploads_count) if share.allow_upload else t('shares.receiving_no') }}</dd>{% endif %}
-    {% if share.folder_id %}<dt>{{ t('shares.subfolders') }}</dt><dd>{{ t('shares.subfolders_yes') if share.include_subfolders else t('shares.subfolders_no') }}</dd>{% endif %}
-    <dt>{{ t('shares.viewing') }}</dt><dd>{{ t('viewing.' ~ share.viewing_mode) }}</dd>
-    <dt>{{ t('shares.starts_on') }}</dt><dd>{{ share.starts_at|dt if share.starts_at else t('shares.immediately') }}</dd>
-    <dt>{{ t('shares.opens_used') }}</dt><dd>{% if share.max_opens %}{{ t('shares.opens_of', used=share.opens_used, max=share.max_opens) }}{% if share.opens_used >= share.max_opens %} <span class="badge badge-status badge-status-suspended">{{ t('shares.used_up') }}</span>{% endif %}{% else %}{{ share.opens_used }} · {{ t('shares.no_limit') }}{% endif %}</dd>
-    <dt>{{ t('shares.expires') }}</dt><dd>{{ share.expires_at|dt if share.expires_at else t('expiry.never') }}</dd>
-    <dt>{{ t('files.created') }}</dt><dd>{{ share.created_at|dt }} · {{ share.creator.name }}</dd>
-  </dl>
+  <p class="link-meta">
+    {{ icon('folder' if share.folder_id else kind_icon(target.kind, 'file'), 'icon-sm') }} {{ target.name }}{% if share.artifact_id %} · {{ t('version_policy.' ~ share.version_policy) }}{% if share.fixed_version %} (v{{ share.fixed_version.number }}){% endif %}{% endif %}
+    · {{ t('mode.pin_individual') if share.mode == 'pin' and share.pin_strategy == 'individual' else t('mode.' ~ share.mode) }}{% if share.mode == 'email_pin' %} ({{ t('pin.' ~ share.pin_strategy) }}){% endif %}
+    {% if share.folder_id %} · {{ t('shares.subfolders') }}: {{ t('shares.subfolders_yes') if share.include_subfolders else t('shares.subfolders_no') }} · {{ t('shares.receiving') }}: {{ t('shares.receiving_yes', count=share.uploads_count) if share.allow_upload else t('shares.receiving_no') }}{% endif %}
+    · {{ t('shares.made_by', when=share.created_at|ago, name=share.creator.name) }}
+    · {{ t('shares.times_opened', count=t('shares.opens_of', used=share.opens_used, max=share.max_opens) if share.max_opens else share.opens_used) }}
+  </p>
 </section>
 
-{% if state != 'revoked' %}
-<section class="panel" aria-labelledby="edit-heading">
-  <h2 id="edit-heading" class="panel-title">{{ t('shares.edit') }}</h2>
-  <form method="post" action="{{ url_for('shares.edit', share_id=share.id) }}" novalidate>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="form-grid">
-      <div><label class="form-label" for="edit-label">{{ t('shares.label') }}</label>
-        <input class="form-control" id="edit-label" name="label" value="{{ share.label }}" maxlength="120" required></div>
-      <div><label class="form-label" for="edit-viewing">{{ t('shares.viewing') }}</label>
-        <select class="form-select" id="edit-viewing" name="viewing_mode">{% for value in ('preview', 'preview_download', 'download') %}<option value="{{ value }}"{% if share.viewing_mode == value %} selected{% endif %}>{{ t('viewing.' ~ value) }}</option>{% endfor %}</select></div>
-      <div><label class="form-label" for="edit-expiry">{{ t('shares.expires') }}</label>
-        <select class="form-select" id="edit-expiry" name="expiry"><option value="keep">{{ t('shares.keep_expiry') }}</option>{% for value in ('1', '7', '30', '90', 'custom', 'never') %}<option value="{{ value }}">{{ t('expiry.' ~ value) }}</option>{% endfor %}</select></div>
-      <div><label class="form-label" for="edit-expires-on">{{ t('shares.expires_on') }}</label>
-        <input class="form-control" type="date" id="edit-expires-on" name="expires_on"></div>
-      <div><label class="form-label" for="edit-max-opens">{{ t('shares.max_opens') }}</label>
-        <input class="form-control" type="number" id="edit-max-opens" name="max_opens" value="{{ share.max_opens or '' }}" min="1" max="100000" inputmode="numeric"></div>
-      <div><label class="form-label" for="edit-starts">{{ t('shares.starts_on') }}</label>
-        <input class="form-control" type="datetime-local" id="edit-starts" name="starts_on" value="{{ share.starts_at.strftime('%Y-%m-%dT%H:%M') if share.starts_at else '' }}"></div>
-    </div>
-    <div class="form-check"><input class="form-check-input" type="checkbox" id="edit-watermark" name="watermark" value="1"{% if watermark %} checked{% endif %}>
-      <label class="form-check-label" for="edit-watermark">{{ t('shares.watermark') }} <span class="text-secondary">— {{ t('shares.watermark_help') }}</span></label></div>
-    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="edit-notify" name="notify_first" value="1"{% if share.notify_first %} checked{% endif %}{% if not mail_enabled %} disabled{% endif %}>
-      <label class="form-check-label" for="edit-notify">{{ t('shares.notify_first') }}{% if not mail_enabled %} <span class="text-secondary">— {{ t('mode.off.mail') }}</span>{% endif %}</label></div>
-    {% if share.mode == 'public' %}
-    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="edit-confirm-public" name="confirm_public" value="1">
-      <label class="form-check-label" for="edit-confirm-public">{{ t('shares.confirm_longer_public') }}</label></div>
-    {% endif %}
-    <button class="btn btn-primary">{{ t('action.save') }}</button>
-    <p class="form-text mt-2 mb-0">{{ t('shares.edit_note') }}</p>
-  </form>
-  <form class="form-actions border-top mt-3 pt-3" method="post" action="{{ url_for('shares.save_preset', share_id=share.id) }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="form-label mb-0" for="preset-name">{{ t('presets.save_as') }}</label>
-    <input class="form-control tag-input" id="preset-name" name="name" maxlength="80" required placeholder="{{ t('presets.name_example') }}">
-    <button class="btn btn-outline-secondary">{{ t('presets.save') }}</button>
-  </form>
+{# People, settings and activity are tabs, like on the file page. The last tab used is remembered. #}
+<ul class="nav page-tabs" role="tablist" data-tabs>
+  {% if has_people %}<li role="presentation"><button class="active" id="tab-people" data-bs-toggle="tab" data-bs-target="#pane-people" type="button" role="tab" aria-controls="pane-people" aria-selected="true">{{ icon('users') }}{{ t('shares.tab_people') }}{% if share.recipients %}<span class="tab-count">{{ share.recipients|length }}</span>{% endif %}</button></li>{% endif %}
+  <li role="presentation"><button{% if not has_people %} class="active"{% endif %} id="tab-settings" data-bs-toggle="tab" data-bs-target="#pane-settings" type="button" role="tab" aria-controls="pane-settings" aria-selected="{{ 'false' if has_people else 'true' }}">{{ icon('settings') }}{{ t('files.settings') }}</button></li>
+  <li role="presentation"><button id="tab-activity" data-bs-toggle="tab" data-bs-target="#pane-activity" type="button" role="tab" aria-controls="pane-activity" aria-selected="false">{{ icon('activity') }}{{ t('nav.activity') }}{% if events %}<span class="tab-count">{{ events|length if events|length < activity_shown else activity_shown ~ '+' }}</span>{% endif %}</button></li>
+</ul>
+<div class="tab-content">
+
+{% if has_people %}
+<div class="tab-pane show active" id="pane-people" role="tabpanel" aria-labelledby="tab-people" tabindex="0">
+{% if share.pin_strategy == 'shared' %}
+<section class="panel" aria-labelledby="pin-heading">
+  <div class="action-list">
+    <div><div><h2 id="pin-heading" class="h6 mb-1">{{ t('shares.shared_pin_title') }}</h2><div class="text-secondary small">{{ t('shares.shared_pin_help') }}</div></div>
+      {% if editable %}<form method="post" action="{{ url_for('shares.action', share_id=share.id, action='rotate-pin') }}" data-confirm="{{ t('shares.confirm_rotate_pin') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary">{{ icon('key-round') }}{{ t('shares.rotate_pin') }}</button></form>{% endif %}</div>
+  </div>
 </section>
 {% endif %}
-
-{% if share.mode != 'public' and (share.recipients or share.mode != 'pin' or share.pin_strategy == 'individual') %}
+{% if lists_people %}
 <section class="panel p-0" aria-labelledby="recipients-heading">
-  <div class="panel-head d-flex align-items-center justify-content-between gap-2">
-    <h2 id="recipients-heading" class="panel-title mb-0">{{ t('shares.recipients') }}{% if share.recipients %} <span class="text-secondary fw-normal">· {{ t('shares.opened_by', opened=share.recipients|selectattr('first_opened_at')|list|length, total=share.recipients|length) }}</span>{% endif %}</h2>
+  <div class="panel-head d-flex align-items-center justify-content-between gap-2 flex-wrap">
+    <h2 id="recipients-heading" class="panel-title mb-0">{{ t('shares.recipients') }}{% if share.recipients %} <span class="text-secondary fw-normal">&nbsp;· {{ t('shares.opened_by', opened=share.recipients|selectattr('first_opened_at')|list|length, total=share.recipients|length) }}</span>{% endif %}</h2>
     {% if mail_enabled and share.mode in ('email', 'email_pin') and state in ('active', 'scheduled') and share.recipients %}
     <form method="post" action="{{ url_for('shares.invite', share_id=share.id) }}" data-confirm="{{ t('shares.confirm_invite') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -112,34 +116,44 @@
   {% set by_email = share.mode in ('email', 'email_pin') %}
   {% if share.recipients %}
   <div class="table-responsive">
-    <table class="table align-middle mb-0">
-      <thead><tr><th scope="col">{{ t('shares.recipient') }}</th><th scope="col">{{ t('shares.identity') }}</th><th scope="col">{{ t('field.status') }}</th>{% if by_email %}<th scope="col">{{ t('shares.invitation') }}</th>{% endif %}<th scope="col">{{ t('shares.first_opened') }}</th><th scope="col">{{ t('shares.recipient_expiry') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
+    <table class="table table-stack people-table align-middle mb-0">
+      <thead><tr><th scope="col">{{ t('shares.recipient') }}</th><th scope="col">{{ t('field.status') }}</th>{% if by_email %}<th scope="col">{{ t('shares.invitation') }}</th>{% endif %}<th scope="col">{{ t('shares.first_opened') }}</th><th scope="col">{{ t('shares.recipient_expiry') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
       <tbody>
       {% for r in share.recipients %}
+        {% set live = r.revoked_at is none and editable %}
         <tr>
-          <td>{{ r.label }}</td>
-          <td class="text-secondary">{{ t('shares.verified_email') if r.email_norm else t('shares.unverified_label') }}</td>
-          <td>{% if recipient_active(r) %}<span class="badge badge-status badge-status-active">{{ t('status.active') }}</span>{% else %}<span class="badge badge-status badge-status-suspended">{{ t('shares.state.revoked') }}</span>{% endif %}</td>
-          {% if by_email %}<td class="text-secondary">{{ t('shares.invite_state.' ~ r.invite_state) if r.invite_state else '—' }}</td>{% endif %}
-          <td class="text-secondary text-nowrap">{{ r.first_opened_at|dt }}</td>
-          <td>
-            {% if r.revoked_at is none and state != 'revoked' %}
-            <form class="d-flex gap-1" method="post" action="{{ url_for('shares.recipient_action', share_id=share.id, recipient_id=r.id, action='expiry') }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input class="form-control form-control-sm date-input" type="date" name="expires_on" value="{{ r.expires_at.strftime('%Y-%m-%d') if r.expires_at else '' }}" aria-label="{{ t('shares.recipient_expiry_for', name=r.label) }}">
-              <button class="btn btn-outline-secondary btn-sm">{{ t('action.save') }}</button>
-            </form>
-            {% else %}<span class="text-secondary">{{ r.expires_at|dt }}</span>{% endif %}
+          <td class="cell-name"><div class="fw-medium text-break">{{ r.label }}</div><div class="text-secondary small">{{ t('shares.verified_email') if r.email_norm else t('shares.unverified_label') }}</div></td>
+          <td>{% if recipient_active(r) %}<span class="state-quiet">{{ t('status.active') }}</span>{% else %}<span class="badge badge-status badge-status-suspended">{{ t('shares.state.revoked') }}</span>{% endif %}</td>
+          {% if by_email %}<td class="text-secondary"><span class="stack-label">{{ t('shares.invitation') }}: </span>{{ t('shares.invite_state.' ~ r.invite_state) if r.invite_state else '—' }}</td>{% endif %}
+          <td class="text-secondary text-nowrap"><span class="stack-label">{{ t('shares.first_opened') }}: </span>{{ ui.when(r.first_opened_at) }}</td>
+          <td class="cell-ends">
+            <span class="text-nowrap"><span class="stack-label">{{ t('shares.recipient_expiry') }}: </span>{% if r.expires_at %}<span title="{{ r.expires_at|dt }}">{{ r.expires_at|day }}</span>{% else %}{{ t('shares.same_as_link') }}{% endif %}</span>
+            {% if live %}
+            <details class="inline-edit">
+              <summary class="btn btn-sm btn-row">{{ icon('pencil') }}<span>{{ t('action.edit') }}</span><span class="visually-hidden"> {{ t('shares.recipient_expiry_for', name=r.label) }}</span></summary>
+              <form class="inline-edit-form" method="post" action="{{ url_for('shares.recipient_action', share_id=share.id, recipient_id=r.id, action='expiry') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="form-label small mb-1" for="end-{{ r.id }}">{{ t('shares.recipient_expiry_for', name=r.label) }}</label>
+                <div class="d-flex gap-2">
+                  <input class="form-control form-control-sm date-input" type="date" id="end-{{ r.id }}" name="expires_on" value="{{ r.expires_at|local_input }}" aria-describedby="end-help-{{ r.id }}">
+                  <button class="btn btn-primary btn-sm">{{ t('action.save') }}</button>
+                </div>
+                <div class="form-text" id="end-help-{{ r.id }}">{{ t('shares.recipient_expiry_help') }}</div>
+              </form>
+            </details>
+            {% endif %}
           </td>
           <td class="actions">
-            {% if r.revoked_at is none and state != 'revoked' %}
-              {% if r.email_norm and mail_enabled and share.mode in ('email', 'email_pin') %}
-                {{ ui.act_post('mail', t('shares.resend') if r.invited_at else t('shares.invite_one'), url_for('shares.invite', share_id=share.id), '', false, {'recipient_id': r.id}) }}
+            {% if live %}
+            {% call ui.more_menu(t('action.more_for', name=r.label)) %}
+              {% if r.email_norm and mail_enabled and by_email %}
+                {{ ui.menu_post('mail', t('shares.resend') if r.invited_at else t('shares.invite_one'), url_for('shares.invite', share_id=share.id), '', false, {'recipient_id': r.id}) }}
               {% endif %}
               {% if share.pin_strategy == 'individual' %}
-                {{ ui.act_post('key-round', t('shares.new_pin'), url_for('shares.recipient_action', share_id=share.id, recipient_id=r.id, action='rotate-pin'), t('shares.confirm_rotate_pin')) }}
+                {{ ui.menu_post('key-round', t('shares.new_pin'), url_for('shares.recipient_action', share_id=share.id, recipient_id=r.id, action='rotate-pin'), t('shares.confirm_rotate_pin')) }}
               {% endif %}
-              {{ ui.act_post('ban', t('shares.revoke_access'), url_for('shares.recipient_action', share_id=share.id, recipient_id=r.id, action='revoke'), t('shares.confirm_revoke_recipient', name=r.label), true) }}
+              {{ ui.menu_post('ban', t('shares.revoke_person'), url_for('shares.recipient_action', share_id=share.id, recipient_id=r.id, action='revoke'), t('shares.confirm_revoke_recipient', name=r.label), true) }}
+            {% endcall %}
             {% endif %}
           </td>
         </tr>
@@ -147,34 +161,136 @@
       </tbody>
     </table>
   </div>
-  {% endif %}
-  {% if state != 'revoked' %}
+  {% else %}<p class="empty">{{ t('shares.no_people') }}</p>{% endif %}
+  {% if editable %}
   <form class="p-3 border-top" method="post" action="{{ url_for('shares.action', share_id=share.id, action='add-recipients') }}" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label class="form-label" for="recipients">{{ t('shares.add_recipients') }}</label>
-    <div class="d-flex gap-2 align-items-start">
-      <input class="form-control" id="recipients" name="recipients" placeholder="anna@example.com, ben@example.com" required
-             data-recipients data-t-add="{{ t('shares.add_person') }}" data-t-remove="{{ t('shares.remove_person') }}" data-placeholder="name@example.com">
+    <div class="d-flex gap-2 align-items-start flex-wrap">
+      <input class="form-control add-people-input" id="recipients" name="recipients" placeholder="anna@example.com, ben@example.com" required
+             data-recipients data-t-add="{{ t('shares.add_person') }}" data-t-remove="{{ t('shares.remove_person') }}" data-t-remove-short="{{ t('shares.remove_short') }}" data-placeholder="name@example.com">
       <button class="btn btn-outline-secondary text-nowrap">{{ icon('plus') }}{{ t('shares.add') }}</button>
     </div>
   </form>
   {% endif %}
 </section>
 {% endif %}
+</div>
+{% endif %}
 
-{% if state != 'revoked' %}
-<section class="panel" aria-labelledby="danger-heading">
-  <h2 id="danger-heading" class="panel-title">{{ t('shares.access_control') }}</h2>
-  <div class="action-list">
-    {% if share.pin_strategy == 'shared' %}
-    <div><div><div class="fw-medium">{{ t('shares.rotate_pin') }}</div><div class="text-secondary small">{{ t('shares.rotate_pin_help') }}</div></div>
-      <form method="post" action="{{ url_for('shares.action', share_id=share.id, action='rotate-pin') }}" data-confirm="{{ t('shares.confirm_rotate_pin') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary">{{ t('shares.new_pin') }}</button></form></div>
+<div class="tab-pane{% if not has_people %} show active{% endif %}" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0">
+{% if editable %}
+<section class="panel form-narrow" aria-labelledby="edit-heading">
+  <h2 id="edit-heading" class="panel-title">{{ t('shares.edit') }}</h2>
+  <form method="post" action="{{ url_for('shares.edit', share_id=share.id) }}" novalidate data-expiry-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3"><label class="form-label" for="edit-label">{{ t('shares.label') }}</label>
+      <input class="form-control" id="edit-label" name="label" value="{{ share.label }}" maxlength="120" required></div>
+    <div class="row g-3 mb-3">
+      <div class="col-sm-6"><label class="form-label" for="edit-viewing">{{ t('shares.viewing') }}</label>
+        <select class="form-select" id="edit-viewing" name="viewing_mode">{% for value in ('preview', 'preview_download', 'download') %}<option value="{{ value }}"{% if share.viewing_mode == value %} selected{% endif %}>{{ t('viewing.' ~ value) }}</option>{% endfor %}</select></div>
+      <div class="col-sm-6"><label class="form-label" for="edit-expiry">{{ t('shares.expires') }}</label>
+        <select class="form-select" id="edit-expiry" name="expiry" data-expiry-select>
+          <option value="keep">{{ t('shares.keep_end', when=share.expires_at|day) if share.expires_at else t('shares.keep_no_end') }}</option>
+          {% for value in ('1', '7', '30', '90', 'custom', 'never') %}<option value="{{ value }}">{{ t('expiry.' ~ value) }}</option>{% endfor %}
+        </select>
+        <div class="expiry-date" data-expiry-date>
+          <label class="form-label small mt-2 mb-1" for="edit-expires-on">{{ t('shares.expires_on') }}</label>
+          <input class="form-control" type="date" id="edit-expires-on" name="expires_on" value="{{ share.expires_at|local_input }}" aria-describedby="edit-expires-help">
+          <div class="form-text" id="edit-expires-help">{{ t('shares.expires_on_help') }}</div>
+        </div></div>
+      <div class="col-sm-6"><label class="form-label" for="edit-max-opens">{{ t('shares.max_opens') }}</label>
+        <input class="form-control" type="number" id="edit-max-opens" name="max_opens" value="{{ share.max_opens or '' }}" min="1" max="100000" inputmode="numeric" aria-describedby="edit-max-help">
+        <div class="form-text" id="edit-max-help">{{ t('shares.opens_so_far', count=share.opens_used) }}</div></div>
+      <div class="col-sm-6"><label class="form-label" for="edit-starts">{{ t('shares.starts_on') }}</label>
+        <input class="form-control" type="datetime-local" id="edit-starts" name="starts_on" value="{{ share.starts_at|local_input('%Y-%m-%dT%H:%M') }}" aria-describedby="edit-starts-help">
+        <div class="form-text" id="edit-starts-help">{{ t('shares.time_zone_note', zone=zone_name()) }}</div></div>
+    </div>
+    <div class="form-check"><input class="form-check-input" type="checkbox" id="edit-watermark" name="watermark" value="1"{% if watermark %} checked{% endif %}>
+      <label class="form-check-label" for="edit-watermark">{{ t('shares.watermark') }} <span class="text-secondary">— {{ t('shares.watermark_help') }}</span></label></div>
+    <div class="form-check"><input class="form-check-input" type="checkbox" id="edit-notify" name="notify_first" value="1"{% if share.notify_first %} checked{% endif %}{% if not mail_enabled %} disabled{% endif %}>
+      <label class="form-check-label" for="edit-notify">{{ t('shares.notify_first') }}{% if not mail_enabled %} <span class="text-secondary">— {{ t('mode.off.mail') }}</span>{% endif %}</label></div>
+    {% if share.mode != 'public' %}
+    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="edit-identity" name="show_identity" value="1"{% if share.show_identity %} checked{% endif %} aria-describedby="edit-identity-help">
+      <label class="form-check-label" for="edit-identity">{{ t('shares.show_identity') }}</label>
+      <div class="form-text mt-0" id="edit-identity-help">{{ t('shares.show_identity_help') }}</div></div>
+    {% else %}<div class="mb-3"></div>{% endif %}
+    {% if share.mode == 'public' %}
+    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="edit-confirm-public" name="confirm_public" value="1">
+      <label class="form-check-label" for="edit-confirm-public">{{ t('shares.confirm_longer_public') }}</label></div>
     {% endif %}
+    <button class="btn btn-primary">{{ t('action.save') }}</button>
+    <p class="form-text mt-2 mb-0">{{ t('shares.edit_note') }}</p>
+  </form>
+</section>
+
+<section class="panel form-narrow danger-zone" aria-labelledby="danger-heading">
+  <h2 id="danger-heading" class="panel-title">{{ t('shares.danger_zone') }}</h2>
+  <div class="action-list">
     <div><div><div class="fw-medium">{{ t('shares.rotate_url') }}</div><div class="text-secondary small">{{ t('shares.rotate_url_help') }}</div></div>
       <form method="post" action="{{ url_for('shares.action', share_id=share.id, action='rotate-url') }}" data-confirm="{{ t('shares.confirm_rotate_url') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary">{{ t('shares.new_url') }}</button></form></div>
     <div><div><div class="fw-medium">{{ t('shares.revoke') }}</div><div class="text-secondary small">{{ t('shares.revoke_help') }}</div></div>
       <form method="post" action="{{ url_for('shares.action', share_id=share.id, action='revoke') }}" data-confirm="{{ t('shares.confirm_revoke', label=share.label) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-danger">{{ icon('ban') }}{{ t('shares.revoke') }}</button></form></div>
   </div>
 </section>
+{% else %}
+<section class="panel form-narrow"><p class="mb-0 text-secondary">{{ t('shares.revoked_note') }}</p></section>
+{% endif %}
+</div>
+
+<div class="tab-pane" id="pane-activity" role="tabpanel" aria-labelledby="tab-activity" tabindex="0">
+<section class="panel" aria-labelledby="activity-heading">
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-2 flex-wrap"><h2 id="activity-heading" class="panel-title mb-0">{{ t('shares.recent_activity') }}</h2>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('manage.activity', link=share.id) }}">{{ t('shares.activity_log') }}</a></div>
+  {% if events %}
+  <ul class="activity-feed">
+    {% for e in events %}{% set person = who(e) %}
+    <li>
+      <div class="activity-feed-main"><span class="fw-medium">{{ event_label(e.event_type) }}</span>{% if e.result != 'ok' %} <span class="badge badge-status badge-status-suspended">{{ t('activity.' ~ e.result) }}</span>{% endif %}
+        <div class="text-secondary small">{% if person[0] and person[1] != 'system' %}{{ person[0] }}{% if person[1] in ('verified', 'unverified', 'anonymous') %} · {{ t('activity.identity.' ~ person[1]) }}{% endif %}{% endif %}{% if e.artifact_id and names.files.get(e.artifact_id) and share.folder_id %}{% if person[0] and person[1] != 'system' %} · {% endif %}{{ names.files[e.artifact_id] }}{% endif %}{% if e.reason_code %} · {{ reason_label(e.reason_code) }}{% endif %}</div></div>
+      <span class="text-secondary small text-nowrap">{{ ui.when(e.occurred_at) }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-secondary mb-0">{{ t('shares.activity_none') }}</p>{% endif %}
+</section>
+</div>
+</div>
+
+<div class="modal fade" id="qr-dialog" tabindex="-1" aria-labelledby="qr-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm-wide">
+    <div class="modal-content">
+      <div class="modal-header"><h2 class="modal-title h5" id="qr-title">{{ t('shares.qr') }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t('action.close') }}"></button></div>
+      <div class="modal-body text-center">
+        <img class="qr-image" src="{{ url_for('manage.share_qr', share_id=share.id, fmt='svg') }}" alt="{{ t('shares.qr_alt') }}" width="200" height="200" loading="lazy">
+        <p class="text-secondary small mt-3 mb-0">{{ t('shares.qr_help') }}</p>
+      </div>
+      <div class="modal-footer justify-content-center">
+        <a class="btn btn-outline-secondary" href="{{ url_for('manage.share_qr', share_id=share.id, fmt='png', download=1) }}">{{ icon('download') }}PNG</a>
+        <a class="btn btn-outline-secondary" href="{{ url_for('manage.share_qr', share_id=share.id, fmt='svg', download=1) }}">{{ icon('download') }}SVG</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% if editable %}
+<div class="modal fade" id="preset-dialog" tabindex="-1" aria-labelledby="preset-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm-wide">
+    <form class="modal-content" method="post" action="{{ url_for('shares.save_preset', share_id=share.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header"><h2 class="modal-title h5" id="preset-title">{{ t('presets.save_as') }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t('action.close') }}"></button></div>
+      <div class="modal-body">
+        <label class="form-label" for="preset-name">{{ t('presets.name') }}</label>
+        <input class="form-control" id="preset-name" name="name" maxlength="80" required placeholder="{{ t('presets.name_example') }}" aria-describedby="preset-help">
+        <div class="form-text" id="preset-help">{{ t('presets.save_help') }}</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t('action.cancel') }}</button>
+        <button class="btn btn-primary">{{ t('presets.save') }}</button>
+      </div>
+    </form>
+  </div>
+</div>
 {% endif %}
 {% endblock %}

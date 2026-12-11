@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from typing import Optional
@@ -22,6 +23,7 @@ from werkzeug.exceptions import HTTPException
 from .. import clock
 from ..db import db
 from ..models import ActivityEvent, Artifact, Folder, IdempotencyKey, Recipient, Share, User, Version
+from ..openapi import body_schema, from_text, invalid, operations
 from ..services import PermissionDenied, ValidationError, artifacts, folders, ratelimit, shares, tokens, uploads, users
 from .hooks import cfg
 
@@ -92,6 +94,38 @@ def _authenticate():
     g.user, g.api_token, g.scopes = token.user, token, tokens.scopes_of(token)
     g.api_client = "mcp" if request.headers.get("X-EasyShare-Client") == "mcp" else "api"
     db.commit()
+    return None
+
+
+@bp.before_request
+def _check_input():
+    """Check the request against this call's entry in the OpenAPI document, so the document
+    and the behaviour cannot drift apart: the token's scope first, then the query, then the
+    body. Query parameters the document does not name are ignored; an empty one counts as
+    not given. Uploaded files are left to the handler."""
+    if request.url_rule is None:
+        return None
+    if request.method == "OPTIONS":
+        return None
+    path = re.sub(r"<(?:[^:>]+:)?([^>]+)>", r"{\1}", request.url_rule.rule)[len(bp.url_prefix):]
+    method = "GET" if request.method == "HEAD" else request.method
+    operation = operations().get((method, path))
+    if operation is None:
+        # Fail closed: a call the document does not describe has no scope and no input check.
+        raise ApiError(403, "forbidden", "This call is not part of the API")
+    for scope in operation["security"][0]["bearer"]:
+        need(scope)
+    problem = None
+    for parameter in operation.get("parameters", []):
+        text = request.args.get(parameter["name"], "") if parameter["in"] == "query" else ""
+        if text and not problem:
+            problem = invalid(parameter["schema"], from_text(parameter["schema"], text), parameter["name"])
+    if problem is None and request.mimetype == "multipart/form-data" and body_schema(operation, "multipart/form-data"):
+        problem = invalid(body_schema(operation, "multipart/form-data"), request.form.to_dict())
+    elif problem is None and body_schema(operation):
+        problem = invalid(body_schema(operation), body())
+    if problem:
+        raise ApiError(422, *problem)
     return None
 
 
@@ -197,26 +231,13 @@ def need(scope: str) -> None:
 
 
 def body() -> dict:
+    """The JSON body. Its fields and their types were checked in `_check_input`."""
     data = request.get_json(silent=True)
     if data is None:
         data = {}
     if not isinstance(data, dict):
         raise ApiError(400, "bad_request", "The request body must be a JSON object")
     return data
-
-
-def only(data: dict, allowed: set[str]) -> dict:
-    unknown = set(data) - allowed
-    if unknown:
-        raise ApiError(422, "unknown_field", "Unknown field: " + ", ".join(sorted(unknown)))
-    return data
-
-
-def strings(data: dict, *keys: str) -> None:
-    """Fields that must be text (or null) when present."""
-    for key in keys:
-        if key in data and data[key] is not None and not isinstance(data[key], str):
-            raise ApiError(422, "invalid_type", f"{key} must be a string")
 
 
 def iso(value: Optional[datetime]) -> Optional[str]:
@@ -276,7 +297,7 @@ def share_json(s: Share) -> dict:
         "expires_at": iso(s.expires_at), "recipient_count": len(s.recipients), "created_at": iso(s.created_at),
         "watermark": shares.watermark_on(s), "notify_first": s.notify_first, "created_via": s.created_via,
         "include_subfolders": s.include_subfolders, "max_opens": s.max_opens, "opens_used": s.opens_used,
-        "allow_upload": s.allow_upload, "uploads_count": s.uploads_count,
+        "allow_upload": s.allow_upload, "uploads_count": s.uploads_count, "show_identity": s.show_identity,
     }
 
 
@@ -334,8 +355,7 @@ def _upload_from_request():
         name = request.form.get("name", "").strip() or uploads.clean_name(item.filename).rsplit(".", 1)[0]
         ingested = _store(item.filename, item.stream, request.form.get("entry_path") or None)
         return name, request.form.get("description", ""), ingested
-    data = only(body(), {"name", "html", "description"})
-    strings(data, "name", "description")
+    data = body()
     html = data.get("html")
     if not isinstance(html, str) or not html.strip():
         raise ApiError(422, "missing_file", "Send a multipart `file`, or JSON with `html`")
@@ -380,12 +400,9 @@ def get_file(file_id: str):
 def update_file(file_id: str):
     need("files:write")
     artifact = _file(file_id)
-    data = only(body(), {"name", "description", "folder_id", "restricted_public", "confirm_public", "tags"})
+    data = body()
     if "tags" in data:
-        if not isinstance(data["tags"], list):
-            raise ApiError(422, "invalid_tags", "tags must be a list of strings")
         artifacts.set_tags(g.user, artifact, data["tags"])
-    strings(data, "name", "description", "folder_id")
     # Anything here that would make the file public needs the flag and the public scope.
     confirm = bool(data.get("confirm_public")) and "shares:public" in g.scopes
     if "name" in data or "description" in data:
@@ -431,7 +448,7 @@ def restore_file(file_id: str):
 def suspend_file(file_id: str):
     need("shares:write")
     artifact = _file(file_id)
-    shares.set_suspended(g.user, artifact, bool(only(body(), {"suspended"}).get("suspended", True)))
+    shares.set_suspended(g.user, artifact, bool(body().get("suspended", True)))
     db.commit()
     return jsonify(file_json(artifact))
 
@@ -467,7 +484,7 @@ def publish_version(file_id: str, version_id: str):
     if version is None:
         raise ApiError(404, "not_found", "No such version")
     # Publishing into public links is a public act: it needs the flag and the scope.
-    confirm = bool(only(body(), {"confirm_public"}).get("confirm_public")) and "shares:public" in g.scopes
+    confirm = bool(body().get("confirm_public")) and "shares:public" in g.scopes
     artifacts.publish(g.user, artifact, version, cfg=cfg(), confirm_public=confirm)
     db.commit()
     return jsonify(version_json(version))
@@ -484,34 +501,18 @@ def file_activity(file_id: str):
 
 # --- Links -------------------------------------------------------------------------------
 
-SHARE_FIELDS = {"label", "mode", "pin_strategy", "recipients", "viewing_mode", "expires_at", "never_expires",
-                "starts_at", "version_policy", "slug", "confirm_public", "watermark", "notify_first",
-                "include_subfolders", "max_opens", "allow_upload"}
-
-
 def _share_input() -> shares.ShareInput:
-    data = only(body(), SHARE_FIELDS)
-    if not data.get("mode"):
-        raise ApiError(422, "missing_mode", "mode is required: public, pin, email or email_pin")
+    data = body()
     if data["mode"] == "public":
         need("shares:public")
-    recipients = data.get("recipients") or []
-    if not isinstance(recipients, list):
-        raise ApiError(422, "invalid_recipients", "recipients must be a list")
-    entries = [str(r.get("email") or r.get("label") or "") if isinstance(r, dict) else str(r) for r in recipients]
-    return shares.ShareInput(
-        label=str(data.get("label", "")), mode=str(data["mode"]), pin_strategy=data.get("pin_strategy"),
-        recipients="\n".join(entries), viewing_mode=str(data.get("viewing_mode", "preview")),
-        expires_at=parse_time(data.get("expires_at"), "expires_at"), never_expires=bool(data.get("never_expires")),
-        starts_at=parse_time(data.get("starts_at"), "starts_at"),
-        version_policy=str(data.get("version_policy", "fixed")), slug=str(data.get("slug", "")),
-        confirm_public=bool(data.get("confirm_public")), watermark=bool(data.get("watermark")),
-        notify_first=bool(data.get("notify_first")), include_subfolders=bool(data.get("include_subfolders")),
-        max_opens=data.get("max_opens"), allow_upload=bool(data.get("allow_upload")),
-    )
+    return shares.share_input({**data, "expires_at": parse_time(data.get("expires_at"), "expires_at"),
+                               "starts_at": parse_time(data.get("starts_at"), "starts_at")})
 
 
-def _created(share: Share, reveal: shares.Reveal):
+def _created(share: Share, reveal: shares.Reveal, show_identity=None):
+    if show_identity is None:
+        show_identity = body().get("show_identity", True)
+    share.show_identity = bool(show_identity)
     db.commit()
     return jsonify({"link": share_json(share), "pins": pins_json(reveal)}), 201
 
@@ -520,8 +521,6 @@ def _created(share: Share, reveal: shares.Reveal):
 def list_shares():
     need("shares:read")
     via = request.args.get("created_via", "")
-    if via and via not in shares.VIA:
-        raise ApiError(422, "invalid_created_via", "created_via must be app, api or mcp")
     return jsonify(page([share_json(s) for s in shares.list_for(g.user) if not via or s.created_via == via]))
 
 
@@ -565,9 +564,7 @@ def update_share(share_id: str):
     share = _share(share_id)
     if share.mode == "public":
         need("shares:public")  # extending or widening a public link is a public act
-    data = only(body(), {"label", "viewing_mode", "expires_at", "never_expires", "starts_at", "watermark", "notify_first",
-                         "confirm_public", "max_opens"})
-    strings(data, "label", "viewing_mode")
+    data = body()
     change = shares.ShareUpdate(
         label=data.get("label"), viewing_mode=data.get("viewing_mode"),
         expires_at=parse_time(data.get("expires_at"), "expires_at"), never_expires=bool(data.get("never_expires")),
@@ -577,6 +574,8 @@ def update_share(share_id: str):
         confirm_public=bool(data.get("confirm_public")),
         max_opens=data.get("max_opens"), clear_max_opens="max_opens" in data and data["max_opens"] is None)
     shares.edit(g.user, share, change)
+    if data.get("show_identity") is not None:
+        share.show_identity = bool(data["show_identity"])
     db.commit()
     return jsonify(share_json(share))
 
@@ -589,8 +588,9 @@ def duplicate_share(share_id: str):
     share = _share(share_id)
     if share.mode == "public":
         need("shares:public")
-    confirm = bool(only(body(), {"confirm_public"}).get("confirm_public"))
-    return _created(*shares.duplicate(g.user, cfg(), share, confirm_public=confirm, via=g.api_client))
+    confirm = bool(body().get("confirm_public"))
+    return _created(*shares.duplicate(g.user, cfg(), share, confirm_public=confirm, via=g.api_client),
+                    show_identity=share.show_identity)
 
 
 @bp.post("/shares/<share_id>/revoke")
@@ -609,7 +609,7 @@ def restore_share(share_id: str):
     share = _share(share_id)
     if share.mode == "public":
         need("shares:public")
-    confirm = bool(only(body(), {"confirm_public"}).get("confirm_public"))
+    confirm = bool(body().get("confirm_public"))
     shares.restore(g.user, cfg(), share, confirm_public=confirm)
     db.commit()
     return jsonify(share_json(share))
@@ -632,14 +632,11 @@ def shared_with_me():
 def rotate_share(share_id: str):
     need("shares:write")
     share = _share(share_id)
-    what = only(body(), {"what"}).get("what")
     reveal = shares.Reveal()
-    if what == "url":
+    if body()["what"] == "url":
         shares.rotate_url(g.user, share)
-    elif what == "pin":
-        reveal.shared_pin = shares.rotate_shared_pin(g.user, share)
     else:
-        raise ApiError(422, "invalid_rotation", "what must be url or pin")
+        reveal.shared_pin = shares.rotate_shared_pin(g.user, share)
     db.commit()
     return jsonify({"link": share_json(share), "pins": pins_json(reveal)})
 
@@ -654,10 +651,7 @@ def list_recipients(share_id: str):
 def add_recipients(share_id: str):
     need("shares:write")
     share = _share(share_id)
-    entries = only(body(), {"recipients"}).get("recipients") or []
-    if not isinstance(entries, list):
-        raise ApiError(422, "invalid_recipients", "recipients must be a list")
-    reveal = shares.add_recipients(g.user, cfg(), share, "\n".join(str(e) for e in entries))
+    reveal = shares.add_recipients(g.user, cfg(), share, "\n".join(body()["recipients"]))
     db.commit()
     db.refresh(share)   # so the answer lists the people just added
     return jsonify({"recipients": [recipient_json(r) for r in share.recipients], "pins": pins_json(reveal)}), 201
@@ -686,10 +680,7 @@ def update_recipient(share_id: str, recipient_id: str):
     recipient = shares.get_recipient(share, recipient_id)
     if recipient is None:
         raise ApiError(404, "not_found", "No such recipient")
-    data = only(body(), {"expires_at"})
-    if "expires_at" not in data:
-        raise ApiError(422, "missing_field", "expires_at is required (a time, or null to remove it)")
-    shares.set_recipient_expiry(g.user, share, recipient, parse_time(data["expires_at"], "expires_at"))
+    shares.set_recipient_expiry(g.user, share, recipient, parse_time(body()["expires_at"], "expires_at"))
     db.commit()
     return jsonify(recipient_json(recipient))
 
@@ -771,8 +762,7 @@ def list_users():
 @idempotent("users.create", "users:manage")
 def create_user():
     need("users:manage")
-    data = only(body(), {"email", "name", "role"})
-    strings(data, "email", "name", "role")
+    data = body()
     role = data.get("role") or "guest"
     if role not in API_ROLES:
         raise ApiError(422, "invalid_role", "role must be guest or publisher")
@@ -789,8 +779,7 @@ def get_user(user_id: str):
 @bp.patch("/users/<user_id>")
 def update_user(user_id: str):
     target = _user(user_id)
-    data = only(body(), {"name", "role"})
-    strings(data, "name", "role")
+    data = body()
     role = data.get("role") or target.role
     if role not in API_ROLES:
         raise ApiError(422, "invalid_role", "role must be guest or publisher")
@@ -845,8 +834,7 @@ def list_folders():
 @bp.post("/folders")
 def create_folder():
     need("files:write")
-    data = only(body(), {"name", "parent_id"})
-    strings(data, "name", "parent_id")
+    data = body()
     parent = _folder(data["parent_id"]) if data.get("parent_id") else None
     folder = folders.create(g.user, str(data.get("name", "")), parent=parent)
     db.commit()

@@ -1,7 +1,8 @@
 """Recipient side of a share link: gate, verification, viewer, folder index, download.
 
-Nothing about the shared file (title, name, type, recipients) is rendered before the
-visitor is authorized, and every "not available" reason looks the same from outside.
+Before the visitor is authorized, the gate shows the file or folder name and the sender's
+name only when the link's owner allows it (show_identity); recipients and content are never
+shown. Every "not available" reason looks the same from outside.
 """
 from __future__ import annotations
 
@@ -17,7 +18,19 @@ from sqlalchemy import select
 from .. import clock
 from ..db import db
 from ..models import ContentLease, Folder, Session, Share, User
-from ..services import ValidationError, artifacts, audit, errors, folders, leases, ratelimit, shares, uploads, webhooks
+from ..services import (
+    ValidationError,
+    artifacts,
+    audit,
+    errors,
+    folders,
+    leases,
+    notifications,
+    ratelimit,
+    shares,
+    uploads,
+    webhooks,
+)
 from . import mailer
 from .hooks import cfg
 
@@ -98,11 +111,30 @@ def _webhook(event: str, share: Share, session: Session, artifact=None, files: O
         threading.Thread(target=work, daemon=True).start()
 
 
-def _sender():
-    """Sends the sign-in code. Delivery happens off the request (see mailer)."""
+def _refused(share: Share, session: Optional[Session], reason: str) -> None:
+    """Record a wrong PIN or code, and tell the link's maker when there are many in a short time."""
+    _event("share.auth", share, session, result="denied", reason_code=reason)
+    db.flush()
+
+    def send(to: str, subject: str, body: str) -> bool:
+        mailer.send(to, subject, body)
+        return True
+
+    notifications.check_refused_attempts(cfg(), share, send, current_app.extensions["translator"].translate,
+                                         g.site_name)
+
+
+def _sender(share: Share):
+    """Sends the sign-in code. Delivery happens off the request (see mailer). The message
+    names the site and, when the link allows it on the gate, the sender and the file, in
+    the same words as the gate page."""
+    identity = gate_identity(share)
+    intro = (_t("mail.otp.intro_shared", sender=identity["sender"], name=identity["name"], site=g.site_name)
+             if identity else _t("mail.otp.intro", site=g.site_name))
+
     def send(to: str, code: str) -> None:
         mailer.send(to, _t("mail.otp.subject", site=g.site_name),
-                    _t("mail.otp.body", code=code, minutes=5, site=g.site_name))
+                    _t("mail.otp.body", code=code, minutes=5, site=g.site_name, intro=intro))
 
     return send
 
@@ -117,7 +149,19 @@ def _gate(share: Share, session: Optional[Session], error: Optional[str] = None,
     else:
         step = "email"
     return render_template("gate/gate.html", slug=share.slug, step=step, error=error,
-                           mail_available=cfg().mail_enabled, needs_pin_after=share.mode == "email_pin"), status
+                           mail_available=cfg().mail_enabled, needs_pin_after=share.mode == "email_pin",
+                           identity=gate_identity(share)), status
+
+
+def gate_identity(share: Share) -> Optional[dict]:
+    """What the PIN and email pages may say about a link: the file or folder name and who
+    shared it. None when the owner chose to show only "Protected content"."""
+    if not share.show_identity:
+        return None
+    target = share.folder if share.folder_id else share.artifact
+    if target is None or share.creator is None:
+        return None
+    return {"sender": share.creator.name, "name": target.name, "folder": bool(share.folder_id)}
 
 
 # --- Landing -------------------------------------------------------------------------
@@ -226,6 +270,7 @@ def upload(slug: str):
     folder = db.get(Folder, share.folder_id)
     owner = db.get(User, folder.owner_id)
     taken, refused = 0, []
+    quota_message = ""
     for item in incoming:
         display = uploads.clean_name(item.filename)
         if ratelimit.blocked(pepper, key, 60, 3600) or not shares.claim_upload(share):
@@ -237,6 +282,16 @@ def upload(slug: str):
         except ValidationError as exc:
             _event("share.upload", share, session, result="denied", reason_code=exc.key)
             db.commit()
+            refused.append(display)
+            continue
+        try:
+            # The exact size on disk now known, check the link's and the owner's room once more.
+            shares.check_upload_room(share, cfg(), adding=uploads.stored_size(cfg(), ingested))
+        except ValidationError as exc:
+            uploads.remove_version_files(cfg(), ingested.storage_key)
+            _event("share.upload", share, session, result="denied", reason_code=exc.key)
+            db.commit()
+            quota_message = _t(exc.key, **exc.params)
             refused.append(display)
             continue
         try:
@@ -259,7 +314,8 @@ def upload(slug: str):
                            site=g.site_name))
         flash(_t("viewer.upload_done", count=taken), "success")
     if refused:
-        flash(_t("viewer.upload_refused", names=", ".join(refused[:5])), "danger")
+        flash(_t("viewer.upload_refused", names=", ".join(refused[:5])) + (" " + quota_message if quota_message else ""),
+              "danger")
     return back
 
 
@@ -388,7 +444,7 @@ def verify_pin(slug: str):
     if not ok:
         for key, _limit, window in limits:
             ratelimit.hit(pepper, key, window)
-        _event("share.auth", share, session, result="denied", reason_code="bad_pin")
+        _refused(share, session, "bad_pin")
         db.commit()
         return _gate(share, session, _t("gate.bad_pin"), 401)
 
@@ -430,7 +486,7 @@ def request_code(slug: str):
 
     if allowed:
         ratelimit.hit(pepper, key, 900)
-        shares.request_otp(cfg(), share, session, request.form.get("email", ""), _sender(), client=_client())
+        shares.request_otp(cfg(), share, session, request.form.get("email", ""), _sender(share), client=_client())
     session.auth_method = "otp_requested"
     db.commit()
     response = redirect(url_for("viewer.landing", slug=slug))
@@ -453,7 +509,7 @@ def verify_code(slug: str):
     recipient = shares.verify_otp(cfg(), share, session, request.form.get("code", ""))
     if recipient is None:
         ratelimit.hit(pepper, key, 900)
-        _event("share.auth", share, session, result="denied", reason_code="bad_code")
+        _refused(share, session, "bad_code")
         db.commit()
         return _gate(share, session, _t("gate.bad_code"), 401)
 

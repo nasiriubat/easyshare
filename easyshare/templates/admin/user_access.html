@@ -22,8 +22,8 @@
         <td class="cell-name">{{ icon('folder' if share.folder_id else kind_icon(target.kind, 'file')) }} {{ target.name }}</td>
         <td><a href="{{ url_for('shares.detail', share_id=share.id) }}">{{ share.label }}</a></td>
         <td class="text-secondary">{{ share.creator.name }}</td>
-        <td>{{ ui.share_state(state) }}{% if share.expires_at %}<div class="row-note ps-0 text-nowrap">{{ t('shares.until', when=share.expires_at|day) }}</div>{% endif %}</td>
-        <td class="text-secondary text-nowrap">{{ recipient.first_opened_at|day if recipient.first_opened_at else t('shares.not_opened') }}</td>
+        <td>{{ ui.share_state(state) }}{% if share.expires_at %}<div class="row-note ps-0 text-nowrap"><span title="{{ share.expires_at|dt }}">{{ t('shares.ended_at' if share.expires_at <= now_utc() else 'shares.ends_at', when=share.expires_at|ago) }}</span></div>{% endif %}</td>
+        <td class="text-secondary text-nowrap">{{ ui.when(recipient.first_opened_at) if recipient.first_opened_at else t('shares.not_opened') }}</td>
       </tr>
     {% endfor %}
     </tbody>

@@ -7,7 +7,6 @@ are kept: no request bodies, no link addresses, no credentials.
 from __future__ import annotations
 
 import traceback
-from typing import Optional
 
 from flask import g, has_request_context, request
 from sqlalchemy import delete, func, select

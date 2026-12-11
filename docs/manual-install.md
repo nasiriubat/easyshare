@@ -1,6 +1,6 @@
 # Installing Easy Share without Docker
 
-For a Linux server with systemd. If you can use Docker, [deployment.md](deployment.md) is
+For a Linux server with systemd. If you can use Docker, [install.md](install.md) is
 shorter. Word document previews need the Docker converter and are not available in this
 setup; Word files can still be shared for download.
 
@@ -90,17 +90,24 @@ es backup --out /var/lib/easyshare/backups     # then copy the archive off the s
 es user recover --email you@example.org       # locked out
 ```
 
-**Upgrading**
+## Updating
 
 ```sh
-es backup --out /var/lib/easyshare/backups
-cd /opt/easyshare && sudo git pull && sudo uv sync --frozen --no-dev
-sudo systemctl restart easyshare-web easyshare-content
+sudo EASYSHARE_ENV_FILE=/etc/easyshare/easyshare.env /opt/easyshare/.venv/bin/easyshare upgrade
 ```
 
-**Restoring** onto a fresh server: install and configure as above using the saved
-configuration file (same keys), stop both services, run
-`pg restore /path/to/easyshare-backup.tar.gz --force --yes`, and start them again.
+`easyshare upgrade` backs up, runs `git pull --ff-only`, installs what the new version
+needs, upgrades the database, prints the restart command and runs `doctor`. Add
+`--restart` to let it restart the two services itself. It needs root because the install
+folder belongs to root; the backup and the database upgrade run as the `easyshare` user.
+If the database upgrade fails it tells you how to go back to the backup it has just made.
+
+What each step does, and the same commands by hand: [update.md](update.md).
+
+## Backup and restore
+
+`es backup` above writes the archive. Restoring onto a fresh server is described in
+[backup-restore.md](backup-restore.md).
 
 ## A note on separation
 
@@ -115,3 +122,5 @@ own container.
 The commands the service files run (`easyshare migrate`, `easyshare user ensure-owner`, and
 both `gunicorn` lines) have been run in production mode and answer correctly. The systemd
 units and this procedure as a whole have not yet been exercised on a real Linux server.
+`easyshare upgrade` is covered by unit tests with git, uv and systemctl replaced by
+stand-ins; it has not yet been run as root on a real server.

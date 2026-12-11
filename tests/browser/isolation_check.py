@@ -8,17 +8,21 @@ Easy Share and browser downloads.
 It signs in, uploads tests/fixtures/attack.html (a page that tries to break out of the
 sandbox), opens it in the viewer in each browser engine and fails if any attempt was
 allowed, if the trusted page was navigated away, or if a popup opened.
+
+`--engines chromium` checks one engine only; CI does that.
 """
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "attack.html"
+FILE_PAGE = re.compile(r"/admin/files/[0-9a-f]{32}")
 EXPECTED = {"origin is opaque", "read parent document", "read top location", "read cookies", "localStorage",
             "sessionStorage", "indexedDB", "eval", "popup", "top navigation", "service worker", "external fetch",
             "same-lease fetch", "external script", "external image"}
@@ -26,20 +30,22 @@ EXPECTED = {"origin is opaque", "read parent document", "read top location", "re
 
 def run(engine, args) -> list[str]:
     problems: list[str] = []
-    browser = engine.launch()
+    # EASYSHARE_BROWSER_PATH: a Chromium that is already on the machine (Chromium only).
+    path = os.environ.get("EASYSHARE_BROWSER_PATH") if engine.name == "chromium" else None
+    browser = engine.launch(executable_path=path or None)
     context = browser.new_context(ignore_https_errors=args.insecure)
     page = context.new_page()
     page.goto(args.url + "/login")
     page.fill("#email", args.email)
     page.fill("#password", args.password)
-    page.click("form[novalidate] button.btn-primary")
+    page.keyboard.press("Enter")
     page.wait_for_url("**/admin/**")
     page.goto(args.url + "/admin/files/upload")
     page.set_input_files("#files", str(FIXTURE))
     page.click("form[enctype] button.btn-primary")
-    page.wait_for_url("**/admin/files/*")
-    detail = page.url
-    page.click("a:has-text('Preview')")
+    page.wait_for_url(FILE_PAGE)
+    detail = page.url.split("?")[0].split("#")[0]
+    page.goto(detail + "/preview")
     page.wait_for_selector("iframe.viewer-frame")
     frame = None
     for _ in range(100):
@@ -63,11 +69,11 @@ def run(engine, args) -> list[str]:
         problems.append("a popup opened")
     if "/c/" not in frame.url:
         problems.append(f"the frame was navigated to {frame.url}")
-    # tidy up: move the probe file to the trash
+    # Tidy up: move the probe file to the trash. The form is sent directly, because the
+    # button can sit in a tab that is not open and asks for confirmation.
     page.goto(detail)
-    page.once("dialog", lambda dialog: dialog.accept())
-    page.click("form[action$='/trash'] button")
-    page.wait_for_url("**/admin/files/**")
+    with page.expect_navigation():
+        page.evaluate("document.querySelector(\"form[action$='/trash']\").submit()")
     browser.close()
     return problems
 
@@ -79,7 +85,7 @@ def main() -> int:
     parser.add_argument("--password", default=os.environ.get("EASYSHARE_PASSWORD"),
                         help="better: set EASYSHARE_PASSWORD, so the password is not visible in the process list")
     parser.add_argument("--insecure", action="store_true", help="accept a self-signed certificate (local testing)")
-    parser.add_argument("--engines", default="chromium,firefox,webkit")
+    parser.add_argument("--engines", default="chromium,firefox,webkit", help="comma-separated; default: all three")
     args = parser.parse_args()
     if not args.password:
         parser.error("set EASYSHARE_PASSWORD (or pass --password)")

@@ -67,7 +67,7 @@ def test_download_only_link_has_no_viewer_controls(app, cfg, published):
 def test_invitations_carry_the_link_and_nothing_else(app, cfg, browser, published, outbox, make_user):
     make_user("bob@example.com")
     sid, slug, pins = make_share(app, cfg, published, mode="email_pin", pin_strategy="individual", label="Board pack for Acme",
-                                 recipients="anna@example.com\nben@example.com")
+                                 recipients="anna@example.com\nben@example.com", show_identity=False)
     result = browser.post(f"/admin/shares/{sid}/invite", form_page=f"/admin/shares/{sid}", follow_redirects=True)
     assert "Invitations queued: 2." in result.get_data(as_text=True)
     assert sorted(m[0] for m in outbox) == ["anna@example.com", "ben@example.com"]

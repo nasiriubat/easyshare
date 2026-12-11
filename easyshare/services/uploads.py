@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
 import shutil
 import stat
+import struct
 import unicodedata
 import zipfile
 from dataclasses import dataclass, field
@@ -21,6 +23,7 @@ from typing import BinaryIO, Optional
 from PIL import Image
 
 from ..config import Config
+from ..models import ARTIFACT_KINDS
 from . import ValidationError
 
 MIB = 1024 * 1024
@@ -37,7 +40,10 @@ IMAGE_TYPES = {
     ".webp": ("WEBP", "image/webp"),
     ".gif": ("GIF", "image/gif"),
 }
-BINARY_MAGIC = (b"PK\x03\x04", b"%PDF", b"MZ", b"\x7fELF", b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"\xca\xfe\xba\xbe")
+OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"   # older Office files (.doc, .xls, .ppt)
+EBML_MAGIC = b"\x1a\x45\xdf\xa3"                    # WebM (and Matroska)
+BINARY_MAGIC = (b"PK\x03\x04", b"%PDF", b"MZ", b"\x7fELF", b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"\xca\xfe\xba\xbe",
+                OLE_MAGIC, EBML_MAGIC)
 SERVER_EXECUTABLE = {
     ".php", ".phtml", ".php5", ".py", ".pyc", ".cgi", ".pl", ".rb", ".sh", ".bash", ".exe", ".dll", ".so",
     ".jsp", ".jspx", ".asp", ".aspx", ".bat", ".cmd", ".com", ".msi", ".jar", ".war", ".htaccess",
@@ -45,16 +51,20 @@ SERVER_EXECUTABLE = {
 NESTED_ARCHIVES = {".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar"}
 IGNORED_ENTRIES = re.compile(r"(^|/)(__MACOSX/|\.DS_Store$|Thumbs\.db$)")
 
+# Every repeat is bounded (\s{0,16}; [^<>]{1,1024}, so one tag cannot run into the next) and
+# no two unbounded repeats sit side by side, so a hostile file cannot make these searches slow.
+# scan_compatibility also reads only the start of each file (SCAN_BYTES).
 WARNING_PATTERNS = [
-    ("external", re.compile(r"""(?:src|href)\s*=\s*["']?\s*(?:https?:)?//""", re.I)),
-    ("external", re.compile(r"""@import\s+(?:url\()?["']?(?:https?:)?//|url\(\s*["']?(?:https?:)?//""", re.I)),
-    ("module", re.compile(r"""<script[^>]+type\s*=\s*["']?module""", re.I)),
+    ("external", re.compile(r"""(?:src|href)\s{0,16}=\s{0,16}["']?\s{0,16}(?:https?:)?//""", re.I)),
+    ("external", re.compile(r"""@import\s{1,16}(?:url\()?["']?(?:https?:)?//|url\(\s{0,16}["']?(?:https?:)?//""", re.I)),
+    ("module", re.compile(r"""<script\b[^<>]{1,1024}?\btype\s{0,16}=\s{0,16}["']?module""", re.I)),
     ("storage", re.compile(r"\b(?:localStorage|sessionStorage|indexedDB|document\.cookie)\b")),
-    ("network", re.compile(r"\b(?:fetch\s*\(|XMLHttpRequest|WebSocket\s*\(|EventSource\s*\()")),
-    ("worker", re.compile(r"\b(?:serviceWorker|new\s+(?:Shared)?Worker\s*\()")),
+    ("network", re.compile(r"\b(?:fetch\s{0,16}\(|XMLHttpRequest|WebSocket\s{0,16}\(|EventSource\s{0,16}\()")),
+    ("worker", re.compile(r"\b(?:serviceWorker|new\s{1,16}(?:Shared)?Worker\s{0,16}\()")),
     ("form", re.compile(r"<form\b", re.I)),
-    ("eval", re.compile(r"\b(?:eval\s*\(|new\s+Function\s*\()")),
+    ("eval", re.compile(r"\b(?:eval\s{0,16}\(|new\s{1,16}Function\s{0,16}\()")),
 ]
+SCAN_BYTES = 256 * 1024
 
 
 @dataclass
@@ -173,6 +183,23 @@ def _classify(result: Ingested, ext: str, original: Path, staging: Path, entry_p
         part, mime = OFFICE_TYPES[ext]
         _check_ooxml(original, part)
         result.kind, result.mime, result.preview_state = "office", mime, "unsupported"
+    elif ext in OLD_OFFICE_TYPES:
+        # Older Word, Excel and PowerPoint files: download only. The Word converter only
+        # takes .docx, so a .doc is never previewed either.
+        streams, mime = OLD_OFFICE_TYPES[ext]
+        _check_ole(original, streams)
+        result.kind, result.mime, result.preview_state = "office", mime, "unsupported"
+    elif ext in OPENDOCUMENT_TYPES:
+        # LibreOffice / OpenDocument files: download only, never opened by the server.
+        mime = OPENDOCUMENT_TYPES[ext]
+        _check_opendocument(original, mime)
+        result.kind, result.mime, result.preview_state = "office", mime, "unsupported"
+    elif ext in VIDEO_TYPES and "video" in ARTIFACT_KINDS:
+        # Download only: the server never decodes a video. The upload size limit applies as for any file.
+        check, mime = VIDEO_TYPES[ext]
+        if not check(head):
+            raise ValidationError("upload.error.mismatch")
+        result.kind, result.mime, result.preview_state = "video", mime, "unsupported"
     elif ext in TEXT_TYPES:
         _check_text(original)
         result.kind, result.mime = "text", TEXT_TYPES[ext]
@@ -205,6 +232,18 @@ OFFICE_TYPES = {
     ".xlsx": ("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
     ".pptx": ("ppt/presentation.xml", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
 }
+OLD_OFFICE_TYPES = {
+    # The stream that names the type inside the compound file, and the type sent with downloads.
+    ".doc": (("WordDocument",), "application/msword"),
+    ".xls": (("Workbook", "Book"), "application/vnd.ms-excel"),
+    ".ppt": (("PowerPoint Document",), "application/vnd.ms-powerpoint"),
+}
+OLE_MACRO_STREAMS = {"macros", "_vba_project_cur", "vba", "_vba_project"}
+OPENDOCUMENT_TYPES = {
+    ".odt": "application/vnd.oasis.opendocument.text",
+    ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+    ".odp": "application/vnd.oasis.opendocument.presentation",
+}
 TEXT_TYPES = {".csv": "text/csv", ".txt": "text/plain", ".md": "text/markdown"}
 MAX_TEXT_PREVIEW = 2 * 1024 * 1024
 
@@ -233,6 +272,133 @@ def _check_ooxml(path: Path, main_part: str) -> None:
             raise ValidationError("upload.error.macros")
         if sum(i.file_size for i in archive.infolist()) > MAX_UNCOMPRESSED:
             raise ValidationError("upload.error.zip_too_large")
+
+
+def _check_opendocument(path: Path, mime: str) -> None:
+    """An OpenDocument file: a ZIP whose "mimetype" entry names exactly this type, with its
+    content and manifest, no macros, sane size."""
+    if not zipfile.is_zipfile(path):
+        raise ValidationError("upload.error.mismatch")
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        if not {"mimetype", "content.xml", "META-INF/manifest.xml"} <= names:
+            raise ValidationError("upload.error.mismatch")
+        if archive.getinfo("mimetype").file_size > 200 or archive.read("mimetype").strip() != mime.encode():
+            raise ValidationError("upload.error.mismatch")
+        if any(n.startswith(("Basic/", "Scripts/")) for n in names):
+            raise ValidationError("upload.error.macros")
+        if sum(i.file_size for i in archive.infolist()) > MAX_UNCOMPRESSED:
+            raise ValidationError("upload.error.zip_too_large")
+
+
+def ole_stream_names(path: Path) -> set[str]:
+    """Names of the streams and storages in an OLE2 compound file (older Office formats),
+    read from its directory without opening any stream. Raises ValidationError when the
+    file is not a well-formed compound file."""
+    def bad() -> ValidationError:
+        return ValidationError("upload.error.mismatch")
+
+    size = path.stat().st_size
+    with open(path, "rb") as handle:
+        header = handle.read(512)
+        if len(header) < 512 or not header.startswith(OLE_MAGIC):
+            raise bad()
+        shift = struct.unpack_from("<H", header, 30)[0]
+        if shift not in (9, 12):
+            raise bad()
+        sector = 1 << shift
+        first_dir, first_difat, difat_count = (struct.unpack_from("<i", header, off)[0] for off in (48, 68, 72))
+        max_sectors = size // sector + 1
+
+        def read_sector(number: int) -> bytes:
+            if not 0 <= number < max_sectors:
+                raise bad()
+            handle.seek((number + 1) * sector)
+            data = handle.read(sector)
+            if len(data) != sector:
+                raise bad()
+            return data
+
+        # Where the allocation table lives: 109 places in the header, then a chain of extra sectors.
+        fat_sectors = [n for n in struct.unpack_from("<109i", header, 76) if n >= 0]
+        nxt, hops = first_difat, 0
+        while nxt >= 0 and hops < max(difat_count, 0) and hops < max_sectors:
+            entries = struct.unpack(f"<{sector // 4}i", read_sector(nxt))
+            fat_sectors += [n for n in entries[:-1] if n >= 0]
+            nxt, hops = entries[-1], hops + 1
+        per_sector = sector // 4
+
+        def next_in_chain(number: int) -> int:
+            """The allocation-table entry for one sector, read only when needed."""
+            if number // per_sector >= len(fat_sectors):
+                raise bad()
+            return struct.unpack_from("<i", read_sector(fat_sectors[number // per_sector]), (number % per_sector) * 4)[0]
+
+        names: set[str] = set()
+        current, seen = first_dir, set()
+        while current >= 0:   # negative values mark the end of the chain
+            if current in seen or len(seen) > max_sectors:
+                raise bad()
+            seen.add(current)
+            data = read_sector(current)
+            for offset in range(0, sector, 128):
+                length = struct.unpack_from("<H", data, offset + 64)[0]
+                if 2 <= length <= 64 and length % 2 == 0 and data[offset + 66] in (1, 2):   # storage or stream
+                    names.add(data[offset:offset + length - 2].decode("utf-16-le", errors="replace"))
+            current = next_in_chain(current)
+        if not names:
+            raise bad()
+        return names
+
+
+def _check_ole(path: Path, streams: tuple[str, ...]) -> None:
+    """An older Word, Excel or PowerPoint file: a compound file holding that program's main
+    stream (so a .doc renamed to .xls is refused), and no macro project."""
+    names = {name.lower() for name in ole_stream_names(path)}
+    if not any(stream.lower() in names for stream in streams):
+        raise ValidationError("upload.error.mismatch")
+    if names & OLE_MACRO_STREAMS:
+        raise ValidationError("upload.error.macros")
+
+
+# Image formats that use the same "ftyp" box as MP4 and QuickTime video.
+_IMAGE_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis", b"crx "}
+
+
+def _ftyp_brands(head: bytes) -> Optional[set[bytes]]:
+    """Major and compatible brands of an ISO media file (MP4, QuickTime), or None when the
+    file does not start with an "ftyp" box."""
+    if len(head) < 16 or head[4:8] != b"ftyp":
+        return None
+    box = struct.unpack_from(">I", head, 0)[0]
+    if not 16 <= box <= len(head) or box % 4:
+        return None
+    return {head[8:12]} | {head[i:i + 4] for i in range(16, box, 4)}
+
+
+def _is_mp4(head: bytes) -> bool:
+    brands = _ftyp_brands(head)
+    return brands is not None and not brands <= _IMAGE_BRANDS and head[8:12] not in _IMAGE_BRANDS
+
+
+def _is_mov(head: bytes) -> bool:
+    brands = _ftyp_brands(head)
+    return brands is not None and b"qt  " in brands
+
+
+def _is_webm(head: bytes) -> bool:
+    """EBML header whose DocType element (0x4282) says "webm" (Matroska .mkv says "matroska")."""
+    if not head.startswith(EBML_MAGIC):
+        return False
+    at = head.find(b"\x42\x82", 4, 64)
+    return at > 0 and head[at + 3:at + 7] == b"webm" and head[at + 2] == 0x84
+
+
+VIDEO_TYPES = {
+    ".mp4": (_is_mp4, "video/mp4"),
+    ".mov": (_is_mov, "video/quicktime"),
+    ".webm": (_is_webm, "video/webm"),
+}
 
 
 def _safe_member(name: str) -> PurePosixPath:
@@ -339,7 +505,8 @@ def scan_compatibility(bundle: Path) -> list[str]:
         if checked >= 200 or path.stat().st_size > 5 * MIB:
             continue
         checked += 1
-        text = path.read_text(encoding="utf-8", errors="ignore")
+        with open(path, "rb") as handle:   # only the start of each file: hints, not a full scan
+            text = handle.read(SCAN_BYTES).decode("utf-8", errors="ignore")
         for code, pattern in WARNING_PATTERNS:
             if code not in found and pattern.search(text):
                 found.append(code)
@@ -358,6 +525,32 @@ def copy_version_files(cfg: Config, storage_key: str) -> str:
         shutil.rmtree(final, ignore_errors=True)
         raise
     return key
+
+
+def stored_size(cfg: Optional[Config], version) -> int:
+    """Bytes a version takes on disk: the original plus, for a website, its unpacked files.
+    Without a configuration (or when the files are gone) the recorded upload size is used."""
+    if cfg is None:
+        try:
+            from flask import current_app
+
+            cfg = current_app.config["ES"]
+        except (RuntimeError, KeyError):
+            return version.size_bytes
+    try:
+        folder = version_dir(cfg, version.storage_key)
+    except ValueError:
+        return version.size_bytes
+    if not folder.is_dir():
+        return version.size_bytes
+    total = 0
+    for root, _dirs, names in os.walk(folder):   # does not follow links
+        for name in names:
+            try:
+                total += os.lstat(os.path.join(root, name)).st_size
+            except OSError:
+                pass
+    return total
 
 
 def remove_version_files(cfg: Config, storage_key: str) -> None:

@@ -19,6 +19,11 @@
     requestInterceptor: function (request) {
       if (request.url.indexOf("/api/v1/") !== -1) request.credentials = "omit";
       return request;
+    },
+    // Swagger UI leaves its server list without a name; give it the one shown next to it.
+    onComplete: function () {
+      var servers = host.querySelector("#servers, select.servers, .servers select");
+      if (servers && !servers.getAttribute("aria-label")) servers.setAttribute("aria-label", host.getAttribute("data-servers-label") || "Servers");
     }
   });
 })();

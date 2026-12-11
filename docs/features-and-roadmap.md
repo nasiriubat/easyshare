@@ -10,11 +10,14 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - You can upload a single HTML file, or paste HTML straight into the browser.
 - You can upload a ZIP of linked pages, and it is shared as one small website.
 - You can upload PDFs, images and Word documents.
-- You can upload Excel and PowerPoint files; they are shared for download and are never opened by the server.
+- You can upload Excel, PowerPoint, older Office, OpenDocument and video files; they are shared for download and are never opened by the server.
 - You can upload CSV, plain text and Markdown files.
 - A new file is published as soon as it is uploaded, and stays private until you create a link.
 - Every upload is checked: the content must match its file type, and oversized or unsafe archives are refused.
 - At upload, Easy Share warns you when a page uses things that will not work when shared, such as scripts from other websites.
+- You can choose a folder and tags while you upload or paste, and a folder page has "Upload here".
+- The upload page sends files one at a time and shows for each one its progress or the reason it failed; it also works as a plain form without scripts.
+- A stored file is never changed afterwards; a replacement is always a new version.
 
 ### Sharing
 
@@ -33,6 +36,18 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - You can save link settings as presets and duplicate an existing link.
 - A link has a QR code, and its address or PIN can be replaced.
 - Public links can be switched off for the whole installation.
+- A PIN link has either one PIN for everyone or a personal PIN for each named person.
+- The page a recipient lands on shows nothing about the file until they have signed in.
+- Each named person can get their own, earlier end date.
+- After a link is made you can change its name, viewing rule, dates, watermark and notification, but not who can open it.
+- A duplicated link gets a new address and new PINs, and keeps the version, the settings and the list of people.
+- A preset holds choices only, never people and never the confirmation for a public link.
+- A link can have an address you choose yourself.
+- A file can be marked "never public", and public links need both the switch in `.env` and the switch in Settings.
+- Anything that would make a file public asks you first: publishing, moving, duplicating a link or extending a public link.
+- Each invitation shows whether it was delivered and can be sent again.
+- The page of all links can be searched and filtered by state and by where the link was made: the app, the API or MCP.
+- You can preview a link exactly as a recipient would see it; this creates no session, code, PIN or "opened" event.
 
 ### Shared with me (guest accounts)
 
@@ -54,6 +69,7 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - You can pause all sharing of one file with one action.
 - Changes take effect on the next request, also for pages that are already open.
 - A link whose file was deleted says so and cannot be restored by mistake.
+- Moving a file to the trash revokes its links and takes it out of its folder, so restoring it never brings old access back.
 
 ### What the recipient sees
 
@@ -64,6 +80,8 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - The viewer has a focus mode and full screen.
 - A folder link shows a list grouped by subfolder, and each file can be opened or downloaded from it.
 - "Download all" on a folder link gives every file as one ZIP, when the link allows downloading.
+- The watermark shows the viewer's email address, the name they gave, or an anonymous ID.
+- A picture is fitted to the window, and full screen fills the screen.
 
 ### Organising
 
@@ -74,6 +92,10 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - A replacement upload is a draft until you publish it, and you can go back to an older version.
 - A link can stay on one version or follow the latest.
 - Every inner page has a breadcrumb back to the folder and the file list.
+- Folders can be nested up to five levels deep.
+- The file page has tabs for overview, share links, versions and settings, and remembers the tab you used last.
+- Long lists are split into pages on the server, and the list or grid choice is remembered.
+- An action on several files checks each file on its own and never confirms making something public.
 
 ### Monitoring
 
@@ -87,6 +109,12 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - You can choose one summary email a day or a week in place of the separate emails.
 - A webhook can tell another system when a link is opened, a file is downloaded or files are sent in.
 - An error log shows background problems, such as an email that could not be sent.
+- Events and refusal reasons are shown in plain words; the technical code stays in a tooltip and in the CSV.
+- The CSV export is safe to open in a spreadsheet: a cell can never run as a formula.
+- Activity is kept for 90 days and then removed.
+- The "opened" email is sent once per person, and once per link for anonymous and shared-PIN viewers.
+- The overview also shows recent files, file counts by type, this week's numbers and the most opened files; a publisher sees only their own.
+- The error log is for the owner and admins, keeps the newest 500 entries and can be cleared.
 
 ### Accounts and sign-in
 
@@ -99,6 +127,14 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - Other sessions are signed out when a password is reset or a role changes.
 - Your profile lists every browser where you are signed in, and you can sign out any of them or all the others.
 - You get an email when your account is signed in to from a browser it has not used before.
+- The first administrator is created from `.env`; there is no built-in password, and the example password is refused.
+- There is one owner, who can hand ownership to an active admin after the password and second factor are checked again.
+- Admins can add, edit, suspend and reactivate users, reset a password and sign a user out everywhere.
+- A user can be deleted only when they own no files, folders or links; otherwise the account is suspended.
+- Two-factor sign-in comes with recovery codes, and turning it off needs a current code as well as the password.
+- The owner can require two-factor sign-in for everyone.
+- Sessions are kept on the server and end after a time without use, and after a fixed longest time.
+- A locked-out account is recovered with a command on the server, never over the web.
 
 ### Security
 
@@ -117,6 +153,11 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - The Docker setup runs as a non-root user with a read-only filesystem and no extra privileges.
 - Security headers, secure cookies and HTTPS-only are on in production.
 - A self-check command verifies configuration, storage and the database.
+- A content link lasts five minutes and is renewed while the viewer is open.
+- Sign-in lockout counts per network address and email together, so a stranger cannot lock an account out.
+- The API never accepts the browser's session cookie, only a token.
+- Neither the proxy nor the application writes request paths to its logs, because link addresses travel in the path.
+- Easy Share refuses to start when its configuration is wrong or the two addresses are the same.
 
 ### API and MCP
 
@@ -127,6 +168,9 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - The API has built-in interactive documentation and an OpenAPI file.
 - An MCP server gives AI agents 30 tools for the same things, under the same rules.
 - Guest accounts have no API access.
+- A repeated API request with the same idempotency key does not do the work twice and never shows a PIN again.
+- A test fails when the OpenAPI file and the real API routes differ.
+- The sidebar has an MCP server page with a ready-to-copy configuration for your install and the list of tools.
 
 ### Look, phones and languages
 
@@ -134,6 +178,9 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - English and Finnish are included, and any text can be edited or a language added in the browser.
 - One button switches between light and dark.
 - On a phone, lists show each row as a card with its actions, and the main pages sit in a bar at the bottom.
+- A logo you upload replaces the site name in the header; there is no icon beside the name.
+- Messages appear as notifications in the top-right corner: a success fades after a few seconds, an error stays until closed.
+- Email texts are edited in the same language editor, and a language can be exported and imported as a file.
 
 ### Running it
 
@@ -142,6 +189,56 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - Backup and restore are single commands, and expired data is cleaned up automatically.
 - A push to the main branch can deploy to the server, with a backup first and a rollback on failure.
 - It is open source under the MIT licence, with an automated test suite.
+- Every server setting is in one file, `.env`.
+- The mail server can be entered in Settings and tried with a test email; values in `.env` win and make the form read-only.
+- The Settings page shows the same system check as the `easyshare doctor` command.
+- Both the application and the content address have a health address, `/healthz`.
+- Word previews are an optional extra container (LibreOffice, about 650 MB) with no network and no access to your data.
+- An install without Docker is updated with one command, `easyshare upgrade`.
+
+### What has been checked, and what has not
+
+- The automated tests run on every push.
+- A hostile test page is blocked on all 15 escape attempts in Chromium, Firefox and WebKit (`tests/browser/isolation_check.py`).
+- Three rounds of independent code review found nothing critical or high: 3 medium and 5 low, then 1 medium and 5 low, then 1 medium and 10 low.
+- Every review finding was fixed with a test, except the three low ones listed under "Known limits".
+- An automated accessibility audit (axe) of 28 admin pages reports no violations in Easy Share's own pages; the bundled Swagger reference has contrast and label issues of its own.
+- The 28 admin pages do not scroll sideways at 390 and 1440 pixels wide.
+- The local Docker setup was run end to end, including the Word converter with a real Word file, and backup and restore.
+- The server setup runs behind Caddy with HTTPS, locally on two `.localhost` names and on one public server.
+- The commands of the install without Docker were run in production mode; the systemd units have not been run on a real Linux server.
+- Email was tested with a fake mail sender, not yet against a real mail server.
+- The MCP server was tested against the application and with a real MCP handshake, not with a specific agent product.
+- The full screen button is wired, but real full screen was not exercised in the automated browser.
+- Not done: a test by a person with a screen reader.
+- Not done: a professional security audit, which is recommended before confidential use.
+
+### Known limits
+
+- A listed email address causes slightly more server work than an unlisted one when a code is asked for; whether that can be measured from outside is not confirmed.
+- In the install without Docker, the content service runs as the same user as the application; the Docker setup separates them.
+- When many requests arrive at the same instant, a rate limit can be passed by a few attempts.
+- Invitations are sent in the background, not from a durable queue: a restart in the middle loses that batch, and "send again" fixes it.
+- The files page reads all of your own files to work out who can see each one before it cuts the page: fine for thousands of files, not for tens of thousands.
+- A PDF that relies on fonts not embedded in the file may look different.
+
+### Decisions and why
+
+- Existing folder links do not start showing subfolders; you tick it per link, so what a link exposes stays easy to reason about.
+- There is one owner account and other administrators use the admin role, which keeps the rules simple.
+- The content address is the same code run as a second application: what matters is a separate address, not separate code.
+- Email addresses are compared without regard to upper and lower case, on the whole address.
+- The content address answers with `Access-Control-Allow-Origin: *` so that module scripts and fonts load in the sandbox; there are no cookies there, so it grants nothing.
+- The first administrator comes from `.env` because that is the simplest start; there is still no built-in password.
+- Trashing a file revokes its links and removes it from its folder, so restoring it never re-exposes it.
+- Who can open a link cannot be edited, because that would silently change what an already-sent link means; make a new link instead.
+- The mail server password is encrypted with the key from `.env` and is never sent back to the browser.
+- A user who owns files cannot be deleted, only suspended, because deleting would orphan files, links and the activity history.
+- Word conversion is optional because LibreOffice is large and must be isolated; installs that do not need it stay small.
+- Ownership can only go to an existing active admin: someone already trusted with administration.
+- Turning two-factor off needs a current code, so a stolen password alone is not enough.
+- A duplicated link keeps the original's version, so duplicating never exposes a newer version than the original did.
+- A high cap per email address sits beside the per-address lockout, so guessing from many places is still slowed down.
 
 ## Improvement plan
 
@@ -182,11 +279,9 @@ Done:
 - A limit on how many times a link can be opened.
 - A default end date for new links, set by the owner.
 
-Still open, each waiting for a decision:
-
-- Passkeys for staff. This needs one more software library and a careful build of its own.
-- Encrypted backups to a second location, with a tested restore. This needs a storage place outside the server.
-- A review by an independent security tester, with the findings published.
+Decided against (11 December 2026): passkeys (two-factor sign-in is enough), backups to a second
+location (backups stay as they are), sign-in through an organisation's identity provider. A code security
+review was done instead of an outside one; see step 6.
 
 ### Step 5: working together (done, 11 December 2026)
 
@@ -196,10 +291,21 @@ Still open, each waiting for a decision:
 - A daily or weekly summary email in place of one email per event.
 - A webhook that tells another system when a link is opened, a file is downloaded or files are sent in.
 
-### Step 6: polish and the open source project
+### Step 6: simpler screens, friendlier, safer (done, 11 December 2026)
 
-- A simpler share form, with the rarely used settings on a second tab.
-- A full keyboard and screen-reader check against WCAG 2.2 AA.
-- Installing the site as an app on a phone's home screen.
-- Sign-in through an organisation's own identity provider (OIDC).
-- A public demo, a short video, and "good first issue" tasks for contributors.
+The full list, with what was decided, is in [improvement-plan.md](improvement-plan.md).
+
+- The link page has tabs (People, Settings, Activity); the link form has three choices and the end date right there.
+- A shorter menu, Settings in tabs with one Save each, quieter lists with a "More" menu per row.
+- Our own confirm dialog, Undo after moving a file to the trash, bigger touch targets on phones.
+- Dates like "3 days ago", and a time zone for the installation and for each person.
+- The PIN page can say who shared what. An alert when a link gets many wrong PINs or codes.
+- Older Office files, OpenDocument and video upload as download-only files. Markdown is formatted.
+- MCP tools are made from the API description, and the API checks every request against it.
+- A code security review, with its findings fixed. Install the site as an app on a phone.
+- CI checks dependencies, runs a code checker, the sandbox test and a phone layout test.
+
+Still open:
+
+- A check with a real screen reader and a real phone.
+- A public demo and "good first issue" tasks for contributors.

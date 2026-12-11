@@ -29,7 +29,21 @@ uv run pytest
 - `easyshare/openapi.py` is the API description; a test fails if it and the routes differ.
 - `easyshare/locales/*.json` are the translations.
 
-## Checking isolation in real browsers
+## Checks that run on GitHub
+
+Every push and pull request runs four things (`.github/workflows/ci.yml`). Run them
+yourself first:
+
+```sh
+uv run pytest                 # the tests
+uv run ruff check             # unused imports, undefined names, import order
+uv export --frozen --all-extras --no-emit-project --format requirements-txt > /tmp/requirements-audit.txt
+uvx pip-audit -r /tmp/requirements-audit.txt --strict     # known flaws in the locked dependencies
+```
+
+The fourth is the browser checks below, in Chromium.
+
+## Checking in real browsers
 
 The pytest suite checks headers and authorization. Whether a browser really contains a
 hostile page is checked separately, against a running Easy Share:
@@ -41,7 +55,20 @@ EASYSHARE_PASSWORD='...' uv run --with playwright python tests/browser/isolation
 ```
 
 Run it after any change to `easyshare/content.py`, the viewer templates or the Content
-Security Policy.
+Security Policy. `--engines chromium` checks one engine only.
+
+The phone layout is checked the same way. It opens the sign-in page and the ten main
+pages at 390 pixels wide and fails if one scrolls sideways, answers with an error or
+logs a console error:
+
+```sh
+uv run python tests/browser/layout_check.py --seed     # a few files, a folder and a link; test installs only
+EASYSHARE_PASSWORD='...' uv run --with playwright python tests/browser/layout_check.py \
+    --url http://localhost:8000 --email you@example.org
+```
+
+Run it after any change to templates or CSS. It finds the pages by their address, not by
+button texts, so a redesign does not break it.
 
 ## Ground rules
 
@@ -68,7 +95,7 @@ Copy `easyshare/locales/en.json` to a new file named with the language code (for
 
 1. Fork the repository and create a branch from `main`.
 2. Make the change, with a test (see the ground rules above).
-3. Run `uv run pytest`. The same suite runs on GitHub for every pull request.
+3. Run `uv run pytest` and `uv run ruff check`. Both run on GitHub for every pull request.
 4. Open the pull request. Describe what changes for the person using Easy Share, say how
    you tested it, and keep one topic per pull request.
 

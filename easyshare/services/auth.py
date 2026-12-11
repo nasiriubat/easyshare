@@ -168,6 +168,10 @@ def verify_totp(cfg: Config, user: User, code: str) -> bool:
 
 
 def disable_totp(user: User) -> None:
+    """Turn the second factor off. The account's API tokens are revoked as well."""
+    from . import tokens
+
+    tokens.revoke_all_tokens(user, "totp_disabled")
     user.totp_secret_enc = None
     user.totp_pending_enc = None
     user.totp_last_step = None

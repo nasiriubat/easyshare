@@ -11,7 +11,7 @@ from .. import clock
 from ..db import db
 from ..models import AccountToken, LoginLink, Recipient, Share, User
 from ..security import hash_password, hash_token, new_token, password_problem
-from . import PermissionDenied, ValidationError, audit, auth
+from . import PermissionDenied, ValidationError, audit, auth, tokens
 
 SETUP_TTL = timedelta(days=7)
 RESET_TTL = timedelta(hours=24)
@@ -95,6 +95,7 @@ def update_user(actor: User, target: User, name: str, role: str) -> None:
     target.role = role
     if changed_role:
         auth.revoke_user_sessions(target.id)
+        tokens.revoke_all_tokens(target, "role_changed")
     audit.record("user.updated", actor_user_id=actor.id, metadata={"target": target.id, "role": role})
 
 
@@ -172,9 +173,11 @@ def consume_account_token(raw: str, password: str) -> User:
 
 
 def set_password(user: User, password: str, keep_session_id: Optional[str] = None) -> None:
-    """Change the password and sign the account out everywhere else."""
+    """Change the password, sign the account out everywhere else and revoke its API tokens.
+    Also used when a password is set or reset through an emailed link."""
     user.password_hash = hash_password(password)
     auth.revoke_user_sessions(user.id, except_id=keep_session_id)
+    tokens.revoke_all_tokens(user, "password_changed")
 
 
 def create_owner(email: str, name: str, password: str) -> User:
@@ -213,6 +216,8 @@ def transfer_ownership(actor: User, target: User) -> None:
     db.flush()
     auth.revoke_user_sessions(actor.id)
     auth.revoke_user_sessions(target.id)
+    tokens.revoke_all_tokens(actor, "role_changed")
+    tokens.revoke_all_tokens(target, "role_changed")
     audit.record("owner.transferred", actor_user_id=actor.id, metadata={"to": target.id})
 
 

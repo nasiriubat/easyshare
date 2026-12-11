@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from .. import clock
 from ..config import Config
 from ..db import db
-from ..models import ActivityEvent, Artifact, Share, User
+from ..models import ActivityEvent, Artifact, User
 from . import artifacts, shares
 
 

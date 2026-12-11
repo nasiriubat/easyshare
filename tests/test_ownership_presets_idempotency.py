@@ -54,7 +54,8 @@ def test_ownership_transfer_needs_reauth_and_an_active_admin(app, cfg, browser, 
         assert len(list(db.scalars(select(User).where(User.role == "owner")))) == 1
         assert db.scalar(select(ActivityEvent).where(ActivityEvent.event_type == "owner.transferred")) is not None
     browser.login("owner@example.com")
-    assert browser.get("/admin/settings").status_code == 403, "the former owner is an admin now"
+    limited = browser.get("/admin/settings").get_data(as_text=True)
+    assert 'id="site_name"' not in limited and "/admin/languages" in limited, "the former owner is an admin now"
 
 
 def test_ownership_transfer_asks_for_the_second_factor(app, cfg, browser, owner, make_user):
@@ -98,7 +99,7 @@ def test_presets_hold_choices_only_and_are_personal(app, cfg, browser, published
         pid = preset.id
     assert "zelda" not in stored and pins.recipient_pins[0][1] not in stored and "confirm" not in stored
     form = browser.get(f"/admin/files/{published}/shares/new?preset={pid}").get_data(as_text=True)
-    assert re.search(r'name="mode" value="email_pin" checked', form) and re.search(r'value="preview_download" selected', form)
+    assert re.search(r'name="mode" value="email" checked', form) and re.search(r'name="also_pin" value="1" checked', form) and re.search(r'value="preview_download" selected', form)
     assert re.search(r'id="watermark" name="watermark" value="1" checked', form)
     assert "zelda@example.com" not in form, "recipients are never part of a preset"
     assert "Client pack" in browser.get("/admin/shares").get_data(as_text=True)
@@ -149,7 +150,7 @@ def test_duplicate_gets_new_address_and_pins(app, cfg, browser, published, make_
     with app.app_context():
         copy = db.scalar(select(Share).where(Share.slug == new_slug))
         assert copy.label == "Copy of Original" and copy.viewing_mode == "preview_download" and copy.watermark_json
-    assert "Protected content" in open_link(visitor, new_slug).get_data(as_text=True), "sessions are not carried over"
+    assert 'class="gate-title' in open_link(visitor, new_slug).get_data(as_text=True), "sessions are not carried over"
     assert enter_pin(Browser(app), new_slug, old["Anna"]).status_code == 401, "old PINs do not open the copy"
     assert enter_pin(Browser(app), new_slug, new_pins["Anna"]).status_code == 302
 
@@ -292,7 +293,7 @@ def test_one_recipient_can_get_an_earlier_end_date(app, cfg, browser, published,
 
     start = clock.now()
     clock.set_clock(lambda: start + timedelta(days=2))
-    assert "Protected content" in open_link(anna, slug).get_data(as_text=True), "ends an open session too"
+    assert 'class="gate-title' in open_link(anna, slug).get_data(as_text=True), "ends an open session too"
     assert enter_pin(Browser(app), slug, codes["Anna"]).status_code == 401
     assert enter_pin(Browser(app), slug, codes["Ben"]).status_code == 302, "others are unaffected"
     clock.set_clock(None)

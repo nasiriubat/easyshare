@@ -3,10 +3,16 @@
 #   2. cp .env.example .env   and set EASYSHARE_APP_URL, EASYSHARE_CONTENT_URL (https),
 #      EASYSHARE_DEV=0, EASYSHARE_ADMIN_EMAIL and EASYSHARE_ADMIN_PASSWORD
 #   3. docker compose -f compose.prod.yaml up -d --build
-# Only Caddy is reachable from outside. See docs/deployment.md.
+# Only Caddy is reachable from outside. See docs/install.md.
+#
+# Option: use the published image instead of building on the server. Add to .env
+#   EASYSHARE_IMAGE=ghcr.io/nasiriubat/easyshare
+#   EASYSHARE_VERSION=<a release, for example 0.2.0>
+# then: docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d --no-build
+# Without these two lines nothing changes: the image is built here and named easyshare:local.
 
 x-easyshare: &easyshare
-  image: easyshare:${EASYSHARE_VERSION:-local}
+  image: ${EASYSHARE_IMAGE:-easyshare}:${EASYSHARE_VERSION:-local}
   env_file: .env
   environment:
     EASYSHARE_DATA_DIR: /data

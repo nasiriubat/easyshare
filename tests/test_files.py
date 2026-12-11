@@ -353,10 +353,11 @@ def test_folder_pages_have_file_action_buttons(app, browser, owner):
     browser.login("owner@example.com")
     aid = artifact_id(upload(browser, "page.html", PAGE, folder_id=sub_id))
     top = browser.get(f"/admin/folders/{folder_id}").get_data(as_text=True)
-    assert 'aria-label="Share folder"' in top and 'aria-label="Delete folder"' in top
+    assert 'aria-label="Share Inner"' in top and "Delete folder</button>" in top, "Share is a button, the rest is in More"
     inner = browser.get(f"/admin/folders/{sub_id}").get_data(as_text=True)
-    for label in ("Preview", "Download original", "Move to trash"):
-        assert f'aria-label="{label}"' in inner
+    assert 'aria-label="More actions for ' in inner
+    for label in ("Preview</a>", "Download original</a>", "Move to trash</button>"):
+        assert label in inner
     assert f"/admin/files/{aid}/preview" in inner
 
 

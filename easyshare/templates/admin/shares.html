@@ -3,23 +3,23 @@
 {% block content %}
 <div class="page-head"><h1>{{ t('nav.shares') }}</h1></div>
 <form class="filter-bar" method="get" role="search">
+  {% if wanted %}<input type="hidden" name="state" value="{{ wanted }}">{% endif %}
   <div class="search-field">{{ icon('search') }}<input class="form-control" type="search" name="q" value="{{ query }}" placeholder="{{ t('shares.search') }}" aria-label="{{ t('shares.search') }}"></div>
-  <select class="form-select w-auto" name="state" aria-label="{{ t('field.status') }}" data-autosubmit>
-    <option value="">{{ t('shares.all_states') }}</option>
-    {% for s in ('active', 'scheduled', 'expired', 'revoked', 'suspended', 'blocked') %}<option value="{{ s }}"{% if s == wanted %} selected{% endif %}>{{ t('shares.state.' ~ s) }}</option>{% endfor %}
-  </select>
-  {% if via %}<input type="hidden" name="via" value="{{ via }}">{% endif %}
   <button class="btn btn-outline-secondary">{{ t('action.search') }}</button>
 </form>
-<nav class="chips" aria-label="{{ t('shares.filter_via') }}">
-  {% for value in ('', 'app', 'api', 'mcp') %}
-    <a class="chip{% if via == value %} active{% endif %}" href="{{ url_for('shares.index', state=wanted or none, q=query or none, via=value or none) }}"{% if via == value %} aria-current="true"{% endif %}>{{ t('shares.via.' ~ (value or 'all')) }} <span class="chip-count">{{ counts[value or 'all'] }}</span></a>
+<nav class="chips" aria-label="{{ t('shares.filter_state') }}">
+  {% for value in ('',) + filters %}
+    {% if value != 'paused' or counts.paused or wanted == 'paused' %}
+    <a class="chip{% if wanted == value %} active{% endif %}" href="{{ url_for('shares.index', state=value or none, q=query or none) }}"{% if wanted == value %} aria-current="true"{% endif %}>{{ t('shares.filter.' ~ (value or 'all')) }} <span class="chip-count">{{ counts[value or 'all'] }}</span></a>
+    {% endif %}
   {% endfor %}
 </nav>
 <section class="panel p-0">
-  {% if rows %}{{ ui.share_table(rows, true) }}{% else %}<p class="empty">{{ t('shares.none_match') if query or wanted or via else t('shares.none') }}</p>{% endif %}
+  {% if rows %}{{ ui.share_table(rows, true) }}
+  {% elif query or wanted %}{{ ui.empty_state(t('shares.none_match'), t('shares.show_all'), url_for('shares.index'), 'link') }}
+  {% else %}{{ ui.empty_state(t('shares.none_next'), t('shares.pick_file'), url_for('files.index'), 'files') }}{% endif %}
 </section>
-{{ ui.pager('shares.index', page_no, pages, {'state': wanted or none, 'q': query or none, 'via': via or none}) }}
+{{ ui.pager('shares.index', page_no, pages, {'state': wanted or none, 'q': query or none}) }}
 {% if my_presets %}
 <section class="panel p-0" aria-labelledby="presets-heading">
   <div class="panel-head"><h2 id="presets-heading" class="panel-title mb-0">{{ t('presets.title') }}</h2></div>

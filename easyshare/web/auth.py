@@ -9,7 +9,6 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from sqlalchemy import func, select
 
 from .. import clock
-
 from ..db import db
 from ..models import KnownDevice, User
 from ..services import ValidationError, audit, auth, ratelimit, settings, users

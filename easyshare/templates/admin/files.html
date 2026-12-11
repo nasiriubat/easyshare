@@ -42,7 +42,7 @@
   {% set args = dict(keep) %}{% if chip %}{% set _ = args.update({'exposure': chip}) %}{% endif %}
   <span class="chips-right" role="group" aria-label="{{ t('files.view') }}">
     {% for value, name in (('list', 'menu'), ('grid', 'layout-dashboard')) %}
-      <a class="chip{% if view == value %} active{% endif %}" href="{{ url_for('files.index', view=value, **args) }}"{% if view == value %} aria-current="true"{% endif %} aria-label="{{ t('files.view_' ~ value) }}" title="{{ t('files.view_' ~ value) }}">{{ icon(name, 'icon-sm') }}</a>
+      <a class="chip{% if view == value %} active{% endif %}" href="{{ url_for('files.index', view=value, **args) }}"{% if view == value %} aria-current="true"{% endif %}>{{ icon(name, 'icon-sm') }}{{ t('files.view_' ~ value) }}</a>
     {% endfor %}
   </span>
 </nav>
@@ -66,7 +66,7 @@
         {% for folder, level in folder_tree %}<option value="{{ folder.id }}">{{ '— ' * level }}{{ folder.name }}</option>{% endfor %}
       </select>
       <input class="form-control form-control-sm w-auto" name="tag" maxlength="40" placeholder="{{ t('tags.one') }}" aria-label="{{ t('tags.one') }}" data-bulk-for="tag">
-      <button class="btn btn-outline-secondary btn-sm" data-bulk-apply data-confirm-trash="{{ t('bulk.confirm_trash') }}">{{ t('bulk.apply') }}</button>
+      <button class="btn btn-outline-secondary btn-sm" data-bulk-apply>{{ t('bulk.apply') }}</button>
     </div>
   </form>
   {% if view == 'grid' %}
@@ -74,20 +74,17 @@
     {% for f, exp in rows %}
     <li class="file-card">
       <div class="file-card-top">
-        <input class="form-check-input" type="checkbox" name="ids" value="{{ f.id }}" form="bulk-form" aria-label="{{ t('bulk.select', name=f.name) }}" data-bulk-item>
-        <form method="post" action="{{ url_for('manage.favorite', artifact_id=f.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
-          <button class="btn btn-ghost star{% if f.id in favorite_ids %} on{% endif %}" aria-pressed="{{ 'true' if f.id in favorite_ids else 'false' }}" aria-label="{{ t('files.favorite_toggle', name=f.name) }}">{{ icon('star') }}</button>
-        </form>
+        <label class="check-hit"><input class="form-check-input" type="checkbox" name="ids" value="{{ f.id }}" form="bulk-form" aria-label="{{ t('bulk.select', name=f.name) }}" data-bulk-item></label>
+        {{ ui.fav_mark(f, favorite_ids) }}
       </div>
       <a class="file-card-link" href="{{ url_for('files.detail', artifact_id=f.id) }}">
         {{ icon(kind_icon(f.kind, 'file'), 'file-card-icon') }}
         <span class="file-card-name">{{ f.name }}</span>
       </a>
       <div class="file-card-meta">{{ ui.exposure_badge(exp.level, exp.scheduled_public) }}{{ ui.publish_badge(f) }}</div>
-      <div class="text-secondary small">{{ t('kind.' ~ f.kind) }} · {{ f.updated_at|dt }}</div>
+      <div class="text-secondary small">{{ f|file_type }} · {{ ui.when(f.updated_at) }}</div>
       {% if f.tags %}<div class="file-sub ms-0">{% for item in f.tags %}<a class="tag" href="{{ url_for('files.index', tag=item.name) }}">{{ item.name }}</a>{% endfor %}</div>{% endif %}
+      <div class="file-card-actions">{{ ui.file_actions(f, favorite_ids) }}</div>
     </li>
     {% endfor %}
   </ul>
@@ -95,17 +92,17 @@
   <div class="table-responsive">
     <table class="table table-stack align-middle mb-0">
       <thead><tr>
-        <th scope="col" class="cell-check"><input class="form-check-input" type="checkbox" aria-label="{{ t('bulk.select_all') }}" data-bulk-all></th>
+        <th scope="col" class="cell-check"><label class="check-hit"><input class="form-check-input" type="checkbox" aria-label="{{ t('bulk.select_all') }}" data-bulk-all></label></th>
         <th scope="col">{{ t('field.name') }}</th><th scope="col" class="hide-sm">{{ t('files.type') }}</th>
-        <th scope="col">{{ t('files.access') }}</th><th scope="col">{{ t('files.state') }}</th><th scope="col">{{ t('files.updated') }}</th>
+        <th scope="col">{{ t('files.access') }}</th><th scope="col">{{ t('files.updated') }}</th>
         <th scope="col" class="text-end">{{ t('action.actions') }}</th>
       </tr></thead>
       <tbody>
       {% for f, exp in rows %}
         <tr>
-          <td class="cell-check"><input class="form-check-input" type="checkbox" name="ids" value="{{ f.id }}" form="bulk-form" aria-label="{{ t('bulk.select', name=f.name) }}" data-bulk-item></td>
+          <td class="cell-check"><label class="check-hit"><input class="form-check-input" type="checkbox" name="ids" value="{{ f.id }}" form="bulk-form" aria-label="{{ t('bulk.select', name=f.name) }}" data-bulk-item></label></td>
           <td class="cell-name">
-            <a class="file-link" href="{{ url_for('files.detail', artifact_id=f.id) }}">{{ icon(kind_icon(f.kind, 'file')) }}<span>{{ f.name }}</span></a>
+            <a class="file-link" href="{{ url_for('files.detail', artifact_id=f.id) }}">{{ icon(kind_icon(f.kind, 'file')) }}<span>{{ f.name }}</span></a>{{ ui.fav_mark(f, favorite_ids) }}{{ ui.publish_badge(f) }}
             {% if f.tags or (current_user.role != 'publisher' and f.owner_id != current_user.id) %}
             <div class="file-sub">
               {% if current_user.role != 'publisher' and f.owner_id != current_user.id %}<span class="text-secondary small">{{ f.owner.name }}</span>{% endif %}
@@ -113,10 +110,9 @@
             </div>
             {% endif %}
           </td>
-          <td class="hide-sm">{{ t('kind.' ~ f.kind) }}</td>
+          <td class="hide-sm">{{ f|file_type }}</td>
           <td>{{ ui.exposure_badge(exp.level, exp.scheduled_public) }}</td>
-          <td>{{ ui.publish_badge(f) }}</td>
-          <td class="text-nowrap text-secondary">{{ f.updated_at|dt }}</td>
+          <td class="text-nowrap text-secondary">{{ ui.when(f.updated_at) }}</td>
           <td class="actions">
             {{ ui.file_actions(f, favorite_ids) }}
           </td>
@@ -127,12 +123,9 @@
   </div>
   {% endif %}
   {% elif query or chip or tag or favorites %}
-    <p class="empty">{{ t('files.none_match') }}</p>
+    {{ ui.empty_state(t('files.none_match'), t('files.show_all'), url_for('files.index'), 'files') }}
   {% else %}
-    <div class="empty">
-      <p class="mb-3">{{ t('files.empty') }}</p>
-      <a class="btn btn-primary" href="{{ url_for('files.upload') }}">{{ icon('upload') }}{{ t('files.upload') }}</a>
-    </div>
+    {{ ui.empty_state(t('files.empty'), t('files.upload_first'), url_for('files.upload'), 'upload') }}
   {% endif %}
 </section>
 {% if pages > 1 %}

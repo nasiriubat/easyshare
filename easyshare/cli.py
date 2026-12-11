@@ -3,14 +3,16 @@ from __future__ import annotations
 
 import os
 import secrets
-import sqlite3
-import stat
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import click
 from cryptography.fernet import Fernet
 
-from . import clock, migrate as migrations
+from . import clock
+from . import migrate as migrations
 from .config import ConfigError, load_config
 
 
@@ -248,9 +250,10 @@ def cleanup() -> None:
 
 
 def notify(app) -> dict[str, int]:
-    """The daily emails: links about to end, and activity summaries. Sent one by one, in this
-    process, so the command does not exit before they have gone out."""
-    from .services import mail, notifications, settings
+    """The daily emails: links about to end, activity summaries and, once a week when a check
+    is not OK, the self-check. Sent one by one, in this process, so the command does not exit
+    before they have gone out."""
+    from .services import mail, maintenance, notifications, settings
 
     conf = settings.effective_config(app.config["ES"])
     if not conf.mail_enabled:
@@ -266,8 +269,14 @@ def notify(app) -> dict[str, int]:
             return False
 
     site = settings.get("site_name")
+    if not conf.mail_from_name:
+        from dataclasses import replace
+
+        conf = replace(conf, mail_from_name=site)
     return {"reminders about links ending soon": notifications.send_reminders(conf, send, translator.translate, site),
-            "activity summaries": notifications.send_digests(conf, send, translator.translate, site)}
+            "activity summaries": notifications.send_digests(conf, send, translator.translate, site),
+            "self-check emails": int(notifications.send_selfcheck(conf, send, translator.translate, site,
+                                                                  maintenance.diagnostics(conf)))}
 
 
 @main.command()
@@ -323,3 +332,100 @@ def doctor() -> None:
         click.echo(f"[{level}] {text}")
     click.echo(f"Checked at {clock.now():%Y-%m-%d %H:%M} UTC")
     raise SystemExit(1 if any(level == "FAIL" for level, _ in checks) else 0)
+
+
+INSTALL_DIR = Path(__file__).resolve().parent.parent
+UNITS = ("easyshare-web", "easyshare-content")
+
+
+def _data_owner(cfg) -> dict:
+    """When root runs the upgrade, the steps that touch the data run as the user who owns
+    the data directory, so no root-owned file is left where the services cannot read it."""
+    if not hasattr(os, "geteuid") or os.geteuid() != 0 or not cfg.data_dir.is_dir():
+        return {}
+    owner = cfg.data_dir.stat()
+    return {} if owner.st_uid == 0 else {"user": owner.st_uid, "group": owner.st_gid, "extra_groups": []}
+
+
+def _step(command: list[str], **kwargs) -> bool:
+    click.echo("  $ " + " ".join(command))
+    try:
+        return subprocess.run(command, **kwargs).returncode == 0
+    except OSError as exc:
+        click.echo(f"  {exc}")
+        return False
+
+
+@main.command()
+@click.option("--backup-dir", default=None, type=click.Path(file_okay=False),
+              help="Where the backup goes. Default: a `backups` folder inside the data directory.")
+@click.option("--restart", is_flag=True, help="Also restart the systemd services (needs root).")
+def upgrade(backup_dir: str | None, restart: bool) -> None:
+    """Update an install without Docker: back up, pull, install, upgrade the database, check.
+
+    Run it as a user who may write to the install folder (the install guide uses root).
+    With Docker, see docs/update.md instead."""
+    try:
+        cfg = load_config()
+    except ConfigError as exc:
+        raise click.ClickException(str(exc)) from exc
+    as_owner = _data_owner(cfg)
+    easyshare = [sys.executable, "-m", "easyshare.cli"]   # a new process, so it runs the new code
+    out_dir = Path(backup_dir) if backup_dir else cfg.data_dir / "backups"
+
+    click.echo("1. Back up")
+    if not _step([*easyshare, "backup", "--out", str(out_dir)], **as_owner):
+        raise click.ClickException("The backup failed. Nothing was changed.")
+    archives = sorted(out_dir.glob("easyshare-backup-*.tar.gz"))
+    archive = archives[-1] if archives else out_dir
+
+    click.echo("2. Get the new version")
+    before = None
+    if (INSTALL_DIR / ".git").exists() and shutil.which("git"):
+        found = subprocess.run(["git", "rev-parse", "HEAD"], cwd=INSTALL_DIR, capture_output=True, text=True)
+        before = found.stdout.strip() if found.returncode == 0 else None
+        if not _step(["git", "pull", "--ff-only"], cwd=INSTALL_DIR):
+            raise click.ClickException(f"`git pull` failed in {INSTALL_DIR}. The code and the database were not changed.")
+    else:
+        click.echo(f"  Skipped: {INSTALL_DIR} is not a git checkout (or git is missing). The code was not updated;")
+        click.echo("  put the new version in place yourself and run this command again.")
+
+    click.echo("3. Install what the new version needs")
+    if shutil.which("uv") and (INSTALL_DIR / "uv.lock").is_file():
+        if not _step(["uv", "sync", "--frozen", "--no-dev"], cwd=INSTALL_DIR):
+            raise click.ClickException("`uv sync` failed. The database was not changed. Fix the error and run this again.")
+    else:
+        click.echo("  Skipped: uv was not found. Packages were not updated; install them yourself if they changed.")
+
+    click.echo("4. Upgrade the database")
+    stop, start = (f"sudo systemctl {verb} {' '.join(UNITS)}" for verb in ("stop", "start"))
+    if not _step([*easyshare, "migrate"], **as_owner):
+        click.echo("The database upgrade failed. The services were not restarted. To go back:")
+        if before:
+            click.echo(f"  cd {INSTALL_DIR} && git checkout {before} && uv sync --frozen --no-dev")
+        else:
+            click.echo("  put the previous version of the code back")
+        click.echo(f"  {stop}")
+        click.echo(f"  easyshare restore {archive} --force --yes    (as the user and with the configuration you use for backups)")
+        click.echo(f"  {start}")
+        raise SystemExit(1)
+
+    click.echo("5. Restart")
+    command = ["systemctl", "restart", *UNITS]
+    if restart:
+        if not _step(command):
+            raise click.ClickException("The restart failed. Run it yourself: sudo " + " ".join(command))
+    else:
+        click.echo("  Not done. The old version keeps running until you restart the services:")
+        click.echo("  sudo " + " ".join(command))
+
+    click.echo("6. Check")
+    healthy = _step([*easyshare, "doctor"], **as_owner)
+    click.echo("`doctor` checks the configuration and the database. It does not check that the site answers:")
+    click.echo("  curl -fsS http://127.0.0.1:8000/healthz && curl -fsS http://127.0.0.1:8001/healthz")
+    click.echo(f"The backup made before this upgrade: {archive}")
+    raise SystemExit(0 if healthy else 1)
+
+
+if __name__ == "__main__":
+    main()

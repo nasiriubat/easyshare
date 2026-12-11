@@ -129,8 +129,6 @@ def move(actor: User, cfg: Config, artifact: Artifact, folder: Optional[Folder],
 
 def delete(actor: User, cfg: Config, folder: Folder) -> None:
     """Delete an empty folder. Its links must be revoked first; nothing is deleted implicitly."""
-    from ..models import Share
-
     if not can_access(actor, folder):
         raise PermissionDenied()
     if db.scalar(select(Artifact.id).where(Artifact.folder_id == folder.id)) or children(folder):
