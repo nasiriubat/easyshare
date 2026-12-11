@@ -85,7 +85,8 @@ def save_general():
 @roles_required("owner")
 def save_sharing():
     form = request.form
-    return _save({"allow_public": form.get("allow_public") == "1", "require_totp": form.get("require_totp") == "1"},
+    return _save({"allow_public": form.get("allow_public") == "1", "require_totp": form.get("require_totp") == "1",
+                  "link_signin": form.get("link_signin") == "1"},
                  "settings.saved")
 
 

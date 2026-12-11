@@ -42,6 +42,7 @@
           <td class="actions">
             {% if can_manage(u) %}
               {{ ui.act('pencil', t('action.edit'), url_for('admin.user_edit', user_id=u.id)) }}
+              {{ ui.act('link', t('users.access'), url_for('admin.user_access', user_id=u.id)) }}
               {{ ui.act_post('key-round', t('users.reset_link'), url_for('admin.user_action', user_id=u.id, action='reset')) }}
               {{ ui.act_post('log-out', t('users.sign_out_everywhere'), url_for('admin.user_action', user_id=u.id, action='sessions'), t('users.confirm_sessions', name=u.name)) }}
               {% if current_user.role == 'owner' and u.role == 'admin' and u.status == 'active' %}{{ ui.act('shield', t('users.transfer'), url_for('admin.user_transfer', user_id=u.id)) }}{% endif %}

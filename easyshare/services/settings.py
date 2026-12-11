@@ -26,6 +26,7 @@ DEFAULTS: dict[str, Any] = {
     "footer": "",
     "allow_public": True,  # combined with EASYSHARE_ALLOW_PUBLIC; both must allow
     "require_totp": False,
+    "link_signin": True,   # people without a password sign in with a one-time emailed link
     # Email, used only when .env does not configure it.
     "mail_enabled": False,
     "mail_host": "",
@@ -102,7 +103,7 @@ def update(actor: User, changes: dict[str, Any]) -> None:
         if len(footer) > 200:
             raise ValidationError("settings.error.footer")
         clean["footer"] = footer
-    for flag in ("allow_public", "require_totp"):
+    for flag in ("allow_public", "require_totp", "link_signin"):
         if flag in changes:
             clean[flag] = bool(changes[flag])
     if clean.get("require_totp") and not actor.totp_enabled:

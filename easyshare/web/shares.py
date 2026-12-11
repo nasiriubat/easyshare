@@ -326,6 +326,9 @@ def send_invitations(share: Share, only=None, note: str = "") -> int:
         for key, _limit in limits:
             ratelimit.hit(pepper, key, 3600)
     url = share_url(share)
+    from ..services import settings
+
+    portal = bool(settings.get("link_signin"))   # only point people to the sign-in page when it will let them in
     for recipient in targets:
         recipient.invite_state = "queued"
     db.commit()
@@ -334,8 +337,8 @@ def send_invitations(share: Share, only=None, note: str = "") -> int:
         mailer.send(
             recipient.email_display, _t("mail.invite.subject", sender=g.user.name, site=g.site_name),
             _t("mail.invite.body_note" if note else "mail.invite.body", message=note, sender=g.user.name, url=url,
-               site=g.site_name, how=_t("mail.invite.how." + share.mode, sender=g.user.name) + "\n"
-               + _t("mail.invite.portal", login=cfg().app_url + url_for("auth.login")),
+               site=g.site_name, how=_t("mail.invite.how." + share.mode, sender=g.user.name)
+               + ("\n" + _t("mail.invite.portal", login=cfg().app_url + url_for("auth.login")) if portal else ""),
                expiry=share.expires_at.strftime("%Y-%m-%d") if share.expires_at else _t("expiry.never")),
             done=lambda ok, rid=rid: shares.mark_invited(rid, ok))
     if targets:

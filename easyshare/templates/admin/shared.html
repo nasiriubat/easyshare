@@ -18,6 +18,14 @@
   </li>
   {% endfor %}
 </ul>
+{% if recent %}
+<section class="panel mt-3" aria-labelledby="my-activity">
+  <h2 id="my-activity" class="panel-title">{{ t('shared.recent') }}</h2>
+  <ul class="activity-list">
+    {% for e in recent %}<li><span>{{ event_label(e.event_type) }}: {{ names[e.share_id] }}</span><span class="text-secondary text-nowrap">{{ e.occurred_at|dt }}</span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% else %}
 <section class="panel"><p class="empty">{{ t('shared.empty') }}<br>{{ t('shared.empty_help') }}</p></section>
 {% endif %}

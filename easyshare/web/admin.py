@@ -116,6 +116,26 @@ def user_edit(user_id: str):
     return render_template("admin/user_form.html", user=target, form=form, roles=roles, error=error)
 
 
+@bp.route("/users/<user_id>/access", methods=["GET", "POST"])
+@roles_required("owner", "admin")
+def user_access(user_id: str):
+    """What a person can open because links name their address, and one button to take it all back."""
+    from ..services import shares
+    from .hooks import cfg
+
+    target = _target(user_id)
+    if not users.can_manage(g.user, target):
+        abort(403)
+    if request.method == "POST":
+        count = shares.revoke_all_for(g.user, target.email_norm)
+        users.revoke_sessions(g.user, target)
+        db.commit()
+        flash(_t("users.access_removed", name=target.name, count=count), "success")
+        return redirect(url_for("admin.user_access", user_id=target.id))
+    rows = [(share, recipient, shares.state(share, cfg())) for share, recipient in shares.grants_for(target.email_norm)]
+    return render_template("admin/user_access.html", user=target, rows=rows)
+
+
 @bp.route("/users/<user_id>/transfer", methods=["GET", "POST"])
 @roles_required("owner")
 def user_transfer(user_id: str):

@@ -977,5 +977,17 @@
   "shares.subfolders_no": "Not included",
   "viewer.download_all": "Download all",
   "viewer.ask_download": "Ask the person who shared it to allow downloading.",
-  "event.share.download_all": "Downloaded everything as ZIP"
+  "event.share.download_all": "Downloaded everything as ZIP",
+  "settings.link_signin": "Let people sign in with a link sent to their email",
+  "settings.link_signin_help": "For guests and for publishers without a password. Off: nobody can sign in this way, the sign-in page no longer offers it, and recipients open their links with an emailed code as before.",
+  "users.access": "What they can open",
+  "users.access_intro": "Links that name {email}. {name} can open these, and nothing else, through \"Shared with me\".",
+  "users.access_remove": "Remove all access",
+  "users.access_confirm": "Take {name} off every link and sign them out?",
+  "users.access_removed": "{name} was taken off {count} links and signed out.",
+  "users.access_none": "No link names {name} right now.",
+  "users.access_by": "Shared by",
+  "users.access_opened": "First opened",
+  "shared.recent": "Your recent activity",
+  "scope.users:manage": "List users, add guests and publishers, change roles, suspend, remove access (owner and admin tokens only)"
 }

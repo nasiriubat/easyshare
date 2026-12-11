@@ -729,6 +729,38 @@ def recipient_for(share: Share, email_norm: str) -> Optional[Recipient]:
     return recipient if recipient is not None and recipient_active(recipient) else None
 
 
+def grants_for(email_norm: str) -> list[tuple[Share, Recipient]]:
+    """Every link that names this address and has not been taken back, working or not."""
+    rows = db.execute(
+        select(Share, Recipient).join(Recipient, Recipient.share_id == Share.id)
+        .where(Recipient.email_norm == email_norm, Recipient.revoked_at.is_(None), Share.revoked_at.is_(None))
+        .order_by(Recipient.created_at.desc()))
+    return [(share, recipient) for share, recipient in rows]
+
+
+def revoke_all_for(actor: User, email_norm: str) -> int:
+    """Take an address off every link at once. Owner and admin only: it reaches links of every user."""
+    if actor.role not in ("owner", "admin"):
+        raise PermissionDenied()
+    rows = grants_for(email_norm)
+    for share, recipient in rows:
+        revoke_recipient(actor, share, recipient)
+    return len(rows)
+
+
+def recent_for(user: User, limit: int = 8) -> list:
+    """A person's own recent opens and downloads of what was shared with their address."""
+    from ..models import ActivityEvent
+
+    ids = list(db.scalars(select(Recipient.id).where(Recipient.email_norm == user.email_norm)))
+    if not ids:
+        return []
+    return list(db.scalars(
+        select(ActivityEvent).where(ActivityEvent.recipient_id.in_(ids), ActivityEvent.result == "ok",
+                                    ActivityEvent.event_type.in_(("share.opened", "share.download", "share.download_all")))
+        .order_by(ActivityEvent.occurred_at.desc()).limit(limit)))
+
+
 def shared_with(user: User, cfg: Config) -> list[tuple[Share, Recipient]]:
     """Everything a signed-in person can open because a link names their address: only
     links that work right now, newest first. PIN and public links never appear here."""

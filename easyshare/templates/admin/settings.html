@@ -51,6 +51,11 @@
       <label class="form-check-label" for="require_totp">{{ t('settings.require_totp') }}</label>
       <div class="form-text" id="totp-help">{{ t('settings.require_totp_help') }}</div>
     </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="link_signin" name="link_signin" value="1"{% if values.link_signin %} checked{% endif %} aria-describedby="link-signin-help">
+      <label class="form-check-label" for="link_signin">{{ t('settings.link_signin') }}</label>
+      <div class="form-text" id="link-signin-help">{{ t('settings.link_signin_help') }}</div>
+    </div>
     <button class="btn btn-primary">{{ t('action.save') }}</button>
   </form>
 </section>

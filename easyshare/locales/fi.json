@@ -977,5 +977,17 @@
   "shares.subfolders_no": "Ei mukana",
   "viewer.download_all": "Lataa kaikki",
   "viewer.ask_download": "Pyydä jakajaa sallimaan lataaminen.",
-  "event.share.download_all": "Ladattu kaikki ZIP-tiedostona"
+  "event.share.download_all": "Ladattu kaikki ZIP-tiedostona",
+  "settings.link_signin": "Salli kirjautuminen sähköpostiin lähetettävällä linkillä",
+  "settings.link_signin_help": "Vieraille ja julkaisijoille, joilla ei ole salasanaa. Pois päältä: kukaan ei voi kirjautua näin, kirjautumissivu ei enää tarjoa sitä, ja vastaanottajat avaavat linkkinsä sähköpostikoodilla kuten ennenkin.",
+  "users.access": "Mitä hän voi avata",
+  "users.access_intro": "Linkit, joissa on nimetty {email}. {name} voi avata nämä, eikä mitään muuta, sivulta \"Jaettu minulle\".",
+  "users.access_remove": "Poista kaikki käyttöoikeudet",
+  "users.access_confirm": "Poistetaanko {name} kaikista linkeistä ja kirjataanko hänet ulos?",
+  "users.access_removed": "{name} poistettiin {count} linkistä ja kirjattiin ulos.",
+  "users.access_none": "Yhdessäkään linkissä ei ole juuri nyt nimetty käyttäjää {name}.",
+  "users.access_by": "Jakaja",
+  "users.access_opened": "Avattu ensimmäisen kerran",
+  "shared.recent": "Viimeaikainen toimintasi",
+  "scope.users:manage": "Listaa käyttäjät, lisää vieraita ja julkaisijoita, muuta rooleja, jäädytä, poista käyttöoikeudet (vain omistajan ja ylläpitäjän tunnisteet)"
 }

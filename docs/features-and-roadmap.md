@@ -41,6 +41,9 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - A guest account is created by itself the first time a recipient signs in, and an admin can also add one.
 - A guest can open what is shared with them and nothing else.
 - An admin can let a guest upload and share by changing their role to publisher.
+- For each person, an admin sees every link that names them, and can remove all of it with one button.
+- A guest sees their own recent opens and downloads on their page.
+- The owner can switch sign-in by emailed link off for the whole installation.
 
 ### Control after sharing
 
@@ -107,11 +110,12 @@ sentence per point. The second part is the improvement plan: what comes next, in
 
 ### API and MCP
 
-- A REST API covers files (including copy, move and trash), versions, folders, share links (including restore), recipients, invitations, QR codes, activity and "shared with me".
+- A REST API covers files (including copy, move and trash), versions, folders, share links (including restore), recipients, invitations, QR codes, activity, "shared with me" and users.
+- Through the API, an owner or admin token can add guests and publishers, change their role, suspend them and remove a person's access; it can never create an admin or hand out a password link.
 - API tokens are personal, expire, can be revoked, and carry only the permissions you pick.
 - A public link through the API needs an explicit confirmation and its own permission.
 - The API has built-in interactive documentation and an OpenAPI file.
-- An MCP server gives AI agents 23 tools for the same things, under the same rules.
+- An MCP server gives AI agents 30 tools for the same things, under the same rules.
 - Guest accounts have no API access.
 
 ### Look, phones and languages
@@ -152,12 +156,12 @@ phone-width check, like the steps before it.
 Left for later from this step: formatting Markdown (headings, lists) in the preview, and more
 download-only types such as older Office formats and video.
 
-### Step 3: managing guests
+### Step 3: managing guests (done, 11 December 2026)
 
-- A page per guest that shows everything they can reach, with "remove all access".
+- A page per person that shows everything they can reach, with "remove all access".
 - A guest's own recent activity on their page.
-- An owner setting that switches guest sign-in on or off for the installation.
-- API endpoints and MCP tools for users: list, add a guest, change a role, suspend.
+- An owner setting that switches sign-in by emailed link on or off.
+- API endpoints and MCP tools for users: list, add a guest or publisher, change a role, suspend, remove access.
 
 ### Step 4: stronger sign-in and safety
 
