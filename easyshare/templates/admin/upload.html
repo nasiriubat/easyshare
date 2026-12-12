@@ -33,9 +33,9 @@
           <li class="queue-item {{ 'ok' if r.ok else 'failed' }}">
             {{ icon('file') }}
             <div class="queue-name">{% if r.ok %}<a href="{{ url_for('files.detail', artifact_id=r.artifact.id) }}">{{ r.name }}</a>{% else %}<span class="fw-medium">{{ r.name }}</span>{% endif %}
-              <div class="text-secondary small">{% if r.ok %}{{ t('upload.stored_private' if r.published else 'upload.stored_draft') }}{% if r.warnings %} · {{ t('upload.has_warnings') }}{% endif %}{% else %}{{ r.error }}{% endif %}</div></div>
+              <div class="text-secondary small">{% if r.ok %}{{ t('upload.stored_private') }}{% if r.warnings %} · {{ t('upload.has_warnings') }}{% endif %}{% else %}{{ r.error }}{% endif %}</div></div>
             {% if r.ok %}<span class="state-quiet">{{ t('upload.q_done') }}</span>{% else %}<span class="badge badge-status badge-status-suspended">{{ t('upload.q_failed') }}</span>{% endif %}
-            {% if r.ok and r.published %}<span class="queue-action"><a class="btn btn-primary btn-sm" href="{{ url_for('shares.new_for_file', artifact_id=r.artifact.id) }}">{{ t('upload.q_share') }}</a></span>{% endif %}
+            {% if r.ok %}<span class="queue-action"><a class="btn btn-primary btn-sm" href="{{ url_for('shares.new_for_file', artifact_id=r.artifact.id) }}">{{ t('upload.q_share') }}</a></span>{% endif %}
           </li>
           {% endfor %}
         </ul>
@@ -56,11 +56,7 @@
     <section class="panel" aria-labelledby="place-heading">
       <h2 id="place-heading" class="panel-title">{{ t('upload.where') }}</h2>
       <div class="d-grid gap-3">
-        <div><label class="form-label" for="folder_id">{{ t('files.folder') }}</label>
-          <select class="form-select" id="folder_id" name="folder_id">
-            <option value="">{{ t('files.no_folder') }}</option>
-            {% for folder, level in folder_tree %}<option value="{{ folder.id }}"{% if folder.id == chosen_folder %} selected{% endif %}>{{ '— ' * level }}{{ folder.name }}</option>{% endfor %}
-          </select></div>
+        {{ ui.folder_picker(folder_tree, chosen_folder, public_ids) }}
         <div><label class="form-label" for="tags">{{ t('tags.title') }}</label>
           <input class="form-control" id="tags" name="tags" placeholder="{{ t('tags.placeholder') }}"></div>
         <div><label class="form-label" for="name">{{ t('upload.name') }}</label>

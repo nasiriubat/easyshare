@@ -36,13 +36,8 @@ def agent(app, owner, tmp_path):
 def test_upload_publish_share_revoke_through_tools(app, agent):
     created = mcp.upload_html(agent, "Agent report", "<h1>from an agent</h1>")
     fid, vid = created["file"]["id"], created["version"]["id"]
-    assert created["file"]["exposure"] == "private" and created["file"]["published"] is False
-
-    with pytest.raises(mcp.EasyShareError) as early:
-        mcp.create_share_link(agent, "Too early", "pin", artifact_id=fid, pin_strategy="shared")
-    assert early.value.code == "shares.not_published"
-
-    assert mcp.publish_version(agent, fid, vid)["current"] is True
+    # Ready to share at once, and private until there is a link.
+    assert created["file"]["exposure"] == "private" and created["file"]["published"] is True
     link = mcp.create_share_link(agent, "For the client", "pin", artifact_id=fid, pin_strategy="shared", watermark=True)
     assert link["link"]["state"] == "active" and len(link["pins"]["shared"]) == 8 and link["link"]["watermark"] is True
     assert link["pins"]["shared"] not in str(mcp.list_share_links(agent, artifact_id=fid)), "PINs are never listed"
@@ -81,13 +76,18 @@ def test_agent_cannot_make_anything_public_without_flag_and_scope(app, owner):
         assert db.scalar(select(Share)) is None
 
     mcp.create_share_link(full, "Public", "public", artifact_id=fid, confirm_public=True, version_policy="latest")
-    draft = mcp.create_version(full, fid, html="<p>v2</p>")
-    with pytest.raises(mcp.EasyShareError) as publish:
-        mcp.publish_version(full, fid, draft["id"])
-    assert publish.value.status == 409, "publishing into a public link needs its own confirmation"
+    with pytest.raises(mcp.EasyShareError) as unconfirmed:
+        mcp.create_version(full, fid, html="<p>v2</p>")
+    assert unconfirmed.value.status == 409, "a new version behind a public link needs its own confirmation"
     with pytest.raises(mcp.EasyShareError):
-        mcp.publish_version(limited, fid, draft["id"], confirm_public=True)
-    assert mcp.publish_version(full, fid, draft["id"], confirm_public=True)["current"] is True
+        mcp.create_version(limited, fid, html="<p>v2</p>", confirm_public=True)
+    assert len(mcp.get_artifact(full, fid)["versions"]) == 1
+    v2 = mcp.create_version(full, fid, html="<p>v2</p>", confirm_public=True)
+    assert v2["current"] is True and v2["number"] == 2
+    # Putting the old version back through the public link asks first, too.
+    with pytest.raises(mcp.EasyShareError):
+        mcp.publish_version(full, fid, vid)
+    assert mcp.publish_version(full, fid, vid, confirm_public=True)["current"] is True
 
 
 def test_agent_reaches_only_its_owners_files(app, owner, make_user):

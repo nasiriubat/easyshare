@@ -69,6 +69,21 @@
 {% endmacro %}
 
 {# Only the exception is shown: a file without a published version. #}
+{# Folder choice for a new file. A folder with a public link shows the file to anyone with
+   that link at once, so picking one asks for a tick first (app.js shows the box). #}
+{% macro folder_picker(folder_tree, chosen, public_ids, ticked=false) %}
+<div data-folder-picker><label class="form-label" for="folder_id">{{ t('files.folder') }}</label>
+  <select class="form-select" id="folder_id" name="folder_id">
+    <option value="">{{ t('files.no_folder') }}</option>
+    {% for folder, level in folder_tree %}<option value="{{ folder.id }}"{% if folder.id in public_ids %} data-public="1"{% endif %}{% if folder.id == chosen %} selected{% endif %}>{{ '— ' * level }}{{ folder.name }}{% if folder.id in public_ids %} · {{ t('upload.folder_public') }}{% endif %}</option>{% endfor %}
+  </select>
+  {# Shown whenever some folder has a public link, so it works without scripts; app.js hides it for the others. #}
+  <div class="form-check mt-2" data-public-confirm{% if not public_ids %} hidden{% endif %}>
+    <input class="form-check-input" type="checkbox" id="confirm_public" name="confirm_public" value="1"{% if ticked %} checked{% endif %}>
+    <label class="form-check-label small" for="confirm_public">{{ t('upload.public_ok') }}</label>
+  </div></div>
+{% endmacro %}
+
 {% macro publish_badge(artifact) %}
   {% if not artifact.current_version_id %}<span class="badge badge-status badge-status-pending">{{ t('files.draft') }}</span>{% endif %}
 {% endmacro %}

@@ -26,7 +26,7 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - Each link has its own rule: preview only, preview and download, or download only.
 - Each link can have an end date and a start date; the owner sets how long new links last unless the maker chooses.
 - A link can stop letting people in after a set number of opens.
-- A folder link can ask for files: people who get through it can send files in, and these arrive as drafts that only you see.
+- A folder link can ask for files: people who get through it can send files in, and only you see them until you publish them.
 - One file can have many links, each with different settings.
 - A folder can be shared with one link that lists its published files.
 - A folder link can include the files in all its subfolders, if you tick that when you create it.
@@ -89,7 +89,7 @@ sentence per point. The second part is the improvement plan: what comes next, in
 - A file can be moved to another folder, copied, renamed and deleted, one at a time or several at once.
 - Deleted files go to a trash, can be restored, and are removed after 30 days.
 - Files can be searched, sorted and shown as a list or a grid.
-- A replacement upload is a draft until you publish it, and you can go back to an older version.
+- No drafts: an upload is ready to share at once, and a new version replaces the current one at once. You can go back to an older version.
 - A link can stay on one version or follow the latest.
 - Every inner page has a breadcrumb back to the folder and the file list.
 - Folders can be nested up to five levels deep.

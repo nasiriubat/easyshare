@@ -30,9 +30,9 @@ from . import openapi
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 INSTRUCTIONS = (
-    "Easy Share publishes files behind access-controlled links. Uploads are private drafts: publish a version, "
-    "then create a link. Always ask the human to confirm before (1) creating a public link or publishing with "
-    "confirm_public, (2) revoking or restoring a link, (3) adding or removing people on a link or emailing them, "
+    "Easy Share publishes files behind access-controlled links. An upload is ready to share at once: create a "
+    "link to it. A new version is live at once for that file's links. Always ask the human to confirm before "
+    "(1) creating a public link, or anything with confirm_public, including a new version or a publish, (2) revoking or restoring a link, (3) adding or removing people on a link or emailing them, "
     "(4) moving a file to the trash, (5) adding, suspending or changing a user or removing a person's access, or "
     "(6) anything else that changes who can see content. Prefer mode 'pin' or "
     "'email' over 'public'. PINs are returned once when a link is created: show them to the human and tell them "
@@ -141,12 +141,12 @@ def _seg(value: str) -> str:
 # --- Tools written by hand (plain functions, so they can be tested without the MCP runtime) ---
 
 def upload_html(client: Client, name: str, html: str, description: str = "") -> dict:
-    """Upload an HTML page from text. The result is a private draft."""
+    """Upload an HTML page from text. Nobody can open it until you create a link to it."""
     return client.call("POST", "/files", {"name": name, "html": html, "description": description})
 
 
 def upload_artifact(client: Client, path: str, name: str = "", description: str = "", entry_path: str = "") -> dict:
-    """Upload a local file (HTML, ZIP website, PDF, image, Word, Excel, PowerPoint, CSV, text or Markdown; older Office, OpenDocument and video files for download only) as a private draft."""
+    """Upload a local file (HTML, ZIP website, PDF, image, Word, Excel, PowerPoint, CSV, text or Markdown; older Office, OpenDocument and video files for download only). Nobody can open it until you create a link to it."""
     filename, content = client.read_local(path)
     fields = {k: v for k, v in (("name", name), ("description", description), ("entry_path", entry_path)) if v}
     return client.call("POST", "/files", upload=(filename, content, fields))
@@ -159,14 +159,18 @@ def get_artifact(client: Client, artifact_id: str) -> dict:
     return {"file": file, "versions": versions["items"]}
 
 
-def create_version(client: Client, artifact_id: str, html: str = "", path: str = "") -> dict:
-    """Add a new draft version from HTML text or a local file. It is not published."""
+def create_version(client: Client, artifact_id: str, html: str = "", path: str = "", confirm_public: bool = False) -> dict:
+    """Replace a file with new content from HTML text or a local file. It is live at once: the file's links
+    show it. Older versions are kept (publish_version puts one back). confirm_public is needed when a public
+    link would show it; ask the human first."""
     if bool(html) == bool(path):
         raise EasyShareError(0, "bad_input", "Give exactly one of html or path.")
     if html:
-        return client.call("POST", f"/files/{_seg(artifact_id)}/versions", {"name": "version", "html": html})
+        return client.call("POST", f"/files/{_seg(artifact_id)}/versions",
+                           {"name": "version", "html": html, "confirm_public": bool(confirm_public)})
     filename, content = client.read_local(path)
-    return client.call("POST", f"/files/{_seg(artifact_id)}/versions", upload=(filename, content, {}))
+    fields = {"confirm_public": "1"} if confirm_public else {}
+    return client.call("POST", f"/files/{_seg(artifact_id)}/versions", upload=(filename, content, fields))
 
 
 def create_share_link(client: Client, label: str, mode: str, artifact_id: str = "", folder_id: str = "",
@@ -177,7 +181,7 @@ def create_share_link(client: Client, label: str, mode: str, artifact_id: str = 
     """Create a link to a file or a folder. mode is explicit: pin, email, email_pin or public.
     A folder link lists the folder's own files; include_subfolders adds everything below it.
     max_opens stops the link after that many people got through its check (0 = no limit).
-    allow_upload (folder links, never public) lets recipients send files in; they arrive as drafts.
+    allow_upload (folder links, never public) lets recipients send files in; only the owner sees them until published.
     Without expires_at or never_expires the link ends after the installation's default period."""
     if bool(artifact_id) == bool(folder_id):
         raise EasyShareError(0, "bad_input", "Give exactly one of artifact_id or folder_id.")

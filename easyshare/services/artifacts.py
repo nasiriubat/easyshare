@@ -135,10 +135,9 @@ def create(actor: User, name: str, ingested: Ingested, description: str = "") ->
 
 def copy(actor: User, cfg, artifact: Artifact) -> Artifact:
     """Make a separate file from another one's current version: same folder, owner, tags
-    and description, its own history and no links. The copy is published when the source
-    is, except in a folder that a link already shares, where it waits as a draft so that
-    copying never shows anyone something new."""
-    from . import shares, uploads
+    and description, its own history and no links. The copy is live when the source is;
+    it holds the same bytes, so a folder link that lists it shows nothing new."""
+    from . import uploads
 
     if not can_access(actor, artifact):
         raise PermissionDenied()
@@ -163,7 +162,7 @@ def copy(actor: User, cfg, artifact: Artifact) -> Artifact:
         db.flush()
         audit.record("artifact.copied", actor_user_id=actor.id, artifact_id=twin.id, version_id=version.id,
                      metadata={"from": artifact.id})
-        if published and not (twin.folder_id and shares.live_folder_links(twin.folder_id, cfg)):
+        if published:
             publish(actor, twin, version)
     except BaseException:
         uploads.remove_version_files(cfg, key)
@@ -171,8 +170,10 @@ def copy(actor: User, cfg, artifact: Artifact) -> Artifact:
     return twin
 
 
-def add_version(actor: User, artifact: Artifact, ingested: Ingested) -> Version:
-    """A replacement is always a new private draft. Published bytes are never overwritten."""
+def add_version(actor: User, artifact: Artifact, ingested: Ingested, cfg=None, confirm_public: bool = False) -> Version:
+    """A replacement goes live at once, as in any file drive: links that follow the latest
+    version show it straight away. Older bytes are kept, never overwritten, so a version can
+    be put back. If that would show new bytes through a public link, it needs confirm_public."""
     if not can_access(actor, artifact):
         raise PermissionDenied()
     if ingested.kind != artifact.kind:
@@ -181,6 +182,7 @@ def add_version(actor: User, artifact: Artifact, ingested: Ingested) -> Version:
     version = _new_version(actor, artifact, ingested, number=latest + 1)
     artifact.updated_at = clock.now()
     audit.record("version.uploaded", actor_user_id=actor.id, artifact_id=artifact.id, version_id=version.id)
+    publish(actor, artifact, version, cfg=cfg, confirm_public=confirm_public)
     return version
 
 

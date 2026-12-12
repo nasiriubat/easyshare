@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- No more drafts, as in any file drive. An upload is ready to share at once: one file goes straight on to the share form. A new version replaces the current one at once (older versions are kept and can be put back), and an upload or copy into a shared folder shows in that folder's links at once. A folder with a public link asks for a tick before a file goes in, and a new version behind a public link asks too. Only files that outsiders send in through a link wait, unseen, until you publish them.
+- Breaking for API clients: `POST /files` publishes the file; `POST /files/{id}/versions` publishes the new version, needs `versions:publish` as well as `files:write`, and needs `confirm_public` (with `shares:public`) when a public link would show it.
+
 - A new look throughout: the Inter typeface (bundled, OFL), a calmer type scale, neutrals designed separately for light and dark, the page on an inset sheet beside the menu, quiet section labels and counts in the menu, line-drawn empty states, a sliding tab underline, a check mark when something is copied, and toasts in the corner. A custom accent colour now gets its hover, pressed, soft and focus shades in CSS, for both themes.
 - Selecting files (Files and folder pages) brings up an action bar: count, Select all, Move (a folder picker), Copy, Tag, Move to trash, and Clear (Esc). Shift-click selects a range. It sits above the bottom bar on phones.
 - Grouped forms: settings and the link form show what each group does beside its fields; required and email fields say what is wrong when you leave them.

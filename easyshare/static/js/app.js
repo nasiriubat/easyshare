@@ -464,3 +464,19 @@
     if (field.form) field.form.addEventListener("submit", sync);
   });
 })();
+
+/* A folder with a public link asks for a tick before a file goes into it. */
+(function () {
+  document.querySelectorAll("[data-folder-picker]").forEach(function (box) {
+    var select = box.querySelector("select");
+    var confirm = box.querySelector("[data-public-confirm]");
+    function sync() {
+      var option = select.options[select.selectedIndex];
+      var isPublic = !!(option && option.dataset.public);
+      confirm.hidden = !isPublic;
+      if (!isPublic) confirm.querySelector("input").checked = false;
+    }
+    select.addEventListener("change", sync);
+    sync();
+  });
+})();

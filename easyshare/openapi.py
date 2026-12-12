@@ -45,7 +45,9 @@ SCHEMAS = {
         "restricted_public": {"type": "boolean"},
         "suspended": {"type": "boolean"}, "trashed": {"type": "boolean"}, "created_at": _TIME, "updated_at": _TIME}},
     "Version": {"type": "object", "properties": {
-        "id": _ID, "number": {"type": "integer"}, "state": {"type": "string", "enum": ["draft", "published"]},
+        "id": _ID, "number": {"type": "integer"}, "state": {"type": "string", "enum": ["draft", "published"],
+                  "description": "Uploads and new versions are published at once. Only a file someone sent in "
+                                 "through a link waits as `draft`, seen by nobody, until you publish it."},
         "current": {"type": "boolean"}, "original_name": {"type": "string"}, "size_bytes": {"type": "integer"},
         "sha256": {"type": "string"}, "compatibility_notes": {"type": "array", "items": {"type": "string"}},
         "published_at": _TIME, "created_at": _TIME}},
@@ -106,7 +108,7 @@ SCHEMAS = {
                                      "link's check counts once. Omit for no limit."},
         "allow_upload": {"type": "boolean", "default": False,
                          "description": "Folder links only, never public: people who get through the link may send "
-                                        "files into the folder. They arrive as unpublished drafts."}}},
+                                        "files into the folder. Only you see them until you publish them."}}},
     "Pins": {"type": "object", "description": "Shown once. PINs cannot be read back later; rotate to get new ones.",
              "properties": {"shared": {"type": "string", "nullable": True, "example": "48291735"},
                             "recipients": {"type": "array", "items": {"type": "object", "properties": {
@@ -145,11 +147,15 @@ SCHEMAS = {
     "VersionCreateHtml": {"type": "object", "required": ["html"], "additionalProperties": False, "properties": {
         "html": {"type": "string", "example": "<h1>Hello</h1>"},
         "name": {"type": "string", "description": "Accepted and ignored: a version has no name of its own."},
-        "description": {"type": "string", "description": "Accepted and ignored."}}},
+        "description": {"type": "string", "description": "Accepted and ignored."},
+        "confirm_public": {"type": "boolean", "default": False}}},
     "FileCreateUpload": {"type": "object", "required": ["file"], "properties": {
         "file": {"type": "string", "format": "binary", "description": "HTML, ZIP website, PDF, image, Word, Excel, PowerPoint, CSV, text or Markdown. Older Office files (.doc, .xls, .ppt), OpenDocument (.odt, .ods, .odp) and video (.mp4, .mov, .webm) are stored for download only."},
         "name": {"type": "string"}, "description": {"type": "string"},
-        "entry_path": {"type": "string", "description": "Start page of a ZIP website without a top-level index.html."}}},
+        "entry_path": {"type": "string", "description": "Start page of a ZIP website without a top-level index.html."},
+        "confirm_public": {"type": "string", "maxLength": 5,
+                           "description": "New versions only: `1` or `true` allows showing it through a public link. "
+                                          "Ignored when creating a file."}}},
 }
 
 
@@ -224,7 +230,7 @@ def build(server_url: str) -> dict:
                                {"name": "sort", "in": "query", "schema": {"type": "string", "enum": ["updated", "name"], "default": "updated"}}]),
             "post": _op("Upload a file or HTML", "files:write", {"type": "object", "properties": {
                 "file": _ref("File"), "version": _ref("Version")}}, status="201", body=_UPLOAD,
-                description="The upload is a private draft. Nothing is shared until you publish and create a link."),
+                description="The file is ready to share at once. Nobody can open it until you create a link."),
         },
         "/files/{file_id}": {
             "get": _op("Get a file", "files:read", _ref("File"), params=[FILE]),
@@ -244,14 +250,15 @@ def build(server_url: str) -> dict:
             "Make a copy of a file", "files:write", {"type": "object", "properties": {
                 "file": _ref("File"), "version": _ref("Version")}}, status="201", params=[FILE],
             description="The copy has the current version, the same folder, tags and description, and no links. It is "
-                        "published when the source is, except in a folder that a link already shares, where it is a draft.")},
+                        "published when the source is.")},
         "/files/{file_id}/suspend": {"post": _op("Pause or resume all sharing of a file", "shares:write", _ref("File"),
                                                  params=[FILE], tag="Links", body=_body({
                                                      "suspended": {"type": "boolean", "default": True}}))},
         "/files/{file_id}/versions": {
             "get": _op("List versions", "files:read", _list("Version"), params=[FILE], paged=True),
-            "post": _op("Upload a new draft version", "files:write", _ref("Version"), status="201", params=[FILE], body=_VERSION_UPLOAD,
-                        description="Never replaces the published version by itself."),
+            "post": _op("Upload a new version", "versions:publish", _ref("Version"), status="201", params=[FILE], body=_VERSION_UPLOAD,
+                        description="The new version is live at once: links to the file show it. Needs `files:write` "
+                                    "and `versions:publish`. Older versions are kept and can be put back. " + _PUBLIC_NOTE),
         },
         "/files/{file_id}/versions/{version_id}/publish": {
             "post": _op("Publish or roll back to a version", "versions:publish", _ref("Version"), params=[FILE, VERSION],

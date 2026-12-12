@@ -12,11 +12,7 @@
       <input class="form-control" id="name" name="name" value="{{ form.name }}" maxlength="200" required autofocus>
     </div>
     <div class="form-grid">
-      <div><label class="form-label" for="folder_id">{{ t('files.folder') }}</label>
-        <select class="form-select" id="folder_id" name="folder_id">
-          <option value="">{{ t('files.no_folder') }}</option>
-          {% for folder, level in folder_tree %}<option value="{{ folder.id }}"{% if folder.id == chosen_folder %} selected{% endif %}>{{ '— ' * level }}{{ folder.name }}</option>{% endfor %}
-        </select></div>
+      {{ ui.folder_picker(folder_tree, chosen_folder, public_ids, request.form.get('confirm_public') == '1') }}
       <div><label class="form-label" for="tags">{{ t('tags.title') }}</label>
         <input class="form-control" id="tags" name="tags" placeholder="{{ t('tags.placeholder') }}"></div>
     </div>

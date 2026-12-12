@@ -160,6 +160,8 @@ def _create(artifact: Optional[Artifact], folder: Optional[Folder]):
 @bp.route("/files/<artifact_id>/shares/new", methods=["GET", "POST"])
 @login_required
 def new_for_file(artifact_id: str):
+    if request.method == "GET" and request.args.get("uploaded") == "1":
+        flash(_t("upload.created"), "success")   # arrived straight from the upload queue
     return _create(_artifact(artifact_id), None)
 
 
