@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>{{ t('overview.welcome', name=current_user.name) }}</h1>
-  <div class="form-actions">
+  <div class="form-actions ph-hide">
     <a class="btn btn-outline-secondary" href="{{ url_for('shares.index') }}">{{ icon('link') }}{{ t('nav.shares') }}</a>
     <a class="btn btn-primary" href="{{ url_for('files.upload') }}">{{ icon('upload') }}{{ t('files.upload') }}</a>
   </div>

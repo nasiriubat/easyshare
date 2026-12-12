@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Phones, throughout: the title and its actions share one row (secondary actions move into a ⋯ menu, a single main action stays), search applies on Enter without a separate button, filters apply as you pick them and sit two to a row, filter chips and tabs stay on one row that scrolls sideways, and list rows are compact (name and actions on one line, details in a quiet line under it). Activity shows what and when on one line. The list/grid switch sits in the search row.
+- Selecting files: on wide screens the actions now appear in the list's own header row, right above the boxes you tick (it says what ticking does while nothing is ticked, and stays in view while you scroll). Phones keep the bar above the bottom menu. Each file's menu has "Move to folder…", and the Delete key moves the ticked files to the trash (with Undo).
 - No more drafts, as in any file drive. An upload is ready to share at once: one file goes straight on to the share form. A new version replaces the current one at once (older versions are kept and can be put back), and an upload or copy into a shared folder shows in that folder's links at once. A folder with a public link asks for a tick before a file goes in, and a new version behind a public link asks too. Only files that outsiders send in through a link wait, unseen, until you publish them.
 - Breaking for API clients: `POST /files` publishes the file; `POST /files/{id}/versions` publishes the new version, needs `versions:publish` as well as `files:write`, and needs `confirm_public` (with `shares:public`) when a public link would show it.
 

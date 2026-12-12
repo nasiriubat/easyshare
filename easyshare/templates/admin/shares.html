@@ -5,7 +5,7 @@
 <form class="filter-bar" method="get" role="search">
   {% if wanted %}<input type="hidden" name="state" value="{{ wanted }}">{% endif %}
   <div class="search-field">{{ icon('search') }}<input class="form-control" type="search" name="q" value="{{ query }}" placeholder="{{ t('shares.search') }}" aria-label="{{ t('shares.search') }}"></div>
-  <button class="btn btn-outline-secondary">{{ t('action.search') }}</button>
+  <button class="btn btn-outline-secondary no-js-only">{{ t('action.search') }}</button>
 </form>
 <nav class="chips" aria-label="{{ t('shares.filter_state') }}">
   {% for value in ('',) + filters %}

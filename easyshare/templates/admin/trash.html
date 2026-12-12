@@ -4,7 +4,7 @@
 <div class="page-head"><div><h1>{{ t('nav.trash') }}</h1><p class="page-sub">{{ t('trash.note') }}</p></div></div>
 <section class="panel p-0">
   {% if files %}
-  <div class="table-responsive"><table class="table table-stack align-middle mb-0">
+  <div class="table-responsive"><table class="table table-stack table-compact-m align-middle mb-0">
     <thead><tr><th scope="col">{{ t('field.name') }}</th><th scope="col">{{ t('files.type') }}</th><th scope="col">{{ t('trash.deleted') }}</th><th scope="col">{{ t('trash.removed_on') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
     <tbody>{% for f in files %}<tr>
       <td class="cell-name fw-medium">{{ f.name }}{% if f.owner_id != current_user.id %}<div class="text-secondary small fw-normal">{{ f.owner.name }}</div>{% endif %}</td>

@@ -28,27 +28,31 @@
 <div class="page-head">
   <div><h1>{{ t('nav.activity') }}</h1><p class="page-sub">{{ t('page.activity_sub') }}</p></div>
   <div class="form-actions">
-    <a class="btn btn-outline-secondary" href="{{ url_for('manage.activity_csv', **query) }}">{{ icon('download') }}{{ t('activity.export') }}</a>
-    {% if current_user.role == 'owner' %}<button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#clear-activity">{{ icon('trash-2') }}{{ t('activity.clear_log') }}</button>{% endif %}
+    <a class="btn btn-outline-secondary ph-hide" href="{{ url_for('manage.activity_csv', **query) }}">{{ icon('download') }}{{ t('activity.export') }}</a>
+    {% if current_user.role == 'owner' %}<button type="button" class="btn btn-outline-danger ph-hide" data-bs-toggle="modal" data-bs-target="#clear-activity">{{ icon('trash-2') }}{{ t('activity.clear_log') }}</button>{% endif %}
+    <span class="ph-only">{% call ui.more_menu(t('action.more'), 'btn btn-outline-secondary') %}
+      {{ ui.menu_link('download', t('activity.export'), url_for('manage.activity_csv', **query)) }}
+      {% if current_user.role == 'owner' %}<button type="button" class="dropdown-item dropdown-item-danger" data-bs-toggle="modal" data-bs-target="#clear-activity">{{ icon('trash-2') }}{{ t('activity.clear_log') }}</button>{% endif %}
+    {% endcall %}</span>
   </div>
 </div>
 <p class="retention">{{ icon('clock', 'icon-sm') }}<span>{{ t('activity.kept_forever') if retention == 'forever' else t('activity.kept_days', days=retention) }}</span>{% if current_user.role == 'owner' %}<a href="{{ url_for('settings.page') }}#system">{{ t('retention.change') }}</a>{% endif %}</p>
 <form class="filter-bar" method="get">
   {% if filters.file %}<input type="hidden" name="file" value="{{ filters.file }}">{% endif %}
   {% if filters.link %}<input type="hidden" name="link" value="{{ filters.link }}">{% endif %}
-  <select class="form-select w-auto" name="event" aria-label="{{ t('activity.event') }}">
+  <select class="form-select w-auto" name="event" aria-label="{{ t('activity.event') }}" data-autosubmit>
     <option value="">{{ t('activity.all_events') }}</option>
     {% for value in ('share.', 'auth.', 'artifact.', 'version.', 'user.', 'token.', 'folder.') %}<option value="{{ value }}"{% if filters.event == value %} selected{% endif %}>{{ t('activity.group.' ~ value[:-1]) }}</option>{% endfor %}
   </select>
-  <select class="form-select w-auto" name="result" aria-label="{{ t('activity.result') }}">
+  <select class="form-select w-auto" name="result" aria-label="{{ t('activity.result') }}" data-autosubmit>
     <option value="">{{ t('activity.all_results') }}</option>
     {% for value in ('ok', 'denied', 'error') %}<option value="{{ value }}"{% if filters.result == value %} selected{% endif %}>{{ t('activity.' ~ value) }}</option>{% endfor %}
   </select>
   <label class="visually-hidden" for="from">{{ t('activity.from') }}</label>
-  <input class="form-control w-auto" type="date" id="from" name="from" value="{{ filters.from }}" title="{{ t('activity.from') }}">
+  <input class="form-control w-auto" type="date" id="from" name="from" value="{{ filters.from }}" data-autosubmit title="{{ t('activity.from') }}">
   <label class="visually-hidden" for="to">{{ t('activity.to') }}</label>
-  <input class="form-control w-auto" type="date" id="to" name="to" value="{{ filters.to }}" title="{{ t('activity.to') }}">
-  <button class="btn btn-outline-secondary">{{ t('activity.filter') }}</button>
+  <input class="form-control w-auto" type="date" id="to" name="to" value="{{ filters.to }}" data-autosubmit title="{{ t('activity.to') }}">
+  <button class="btn btn-outline-secondary no-js-only">{{ t('activity.filter') }}</button>
   {% if query %}<a class="btn btn-ghost" href="{{ url_for('manage.activity') }}">{{ t('activity.clear') }}</a>{% endif %}
 </form>
 <section class="panel p-0">
@@ -63,11 +67,11 @@
       <span class="event-dot{% if e.event_type in ('share.opened', 'share.downloaded') and e.result == 'ok' %} tone-ok{% endif %}" aria-hidden="true">{{ icon(glyph) }}</span>
       <div class="min-w-0"><div class="event-what" title="{{ e.event_type }}">{{ event_label(e.event_type) }}{% if e.result != 'ok' %} <span class="badge badge-status badge-status-suspended" title="{{ reason_label(e.reason_code) if e.reason_code else '' }}">{{ t('activity.' ~ e.result) }}</span>{% endif %}</div>
         {% if e.reason_code %}<div class="text-secondary" title="{{ e.reason_code }}">{{ reason_label(e.reason_code) }}</div>{% endif %}</div>
-      <div class="min-w-0 event-ref"><span class="visually-hidden">{{ t('activity.who') }}: </span>{{ person[0] or '—' }}{% if person[1] in ('verified', 'unverified', 'anonymous') %}<div class="text-secondary">{{ t('activity.identity.' ~ person[1]) }}</div>{% endif %}</div>
+      <div class="min-w-0 event-ref"><span class="visually-hidden">{{ t('activity.who') }}: </span>{% if person[0] %}{{ person[0] }}{% else %}<span class="event-none">—</span>{% endif %}{% if person[1] in ('verified', 'unverified', 'anonymous') %}<div class="text-secondary">{{ t('activity.identity.' ~ person[1]) }}</div>{% endif %}</div>
       <div class="min-w-0 event-ref">{% set file_name = names.files.get(e.artifact_id) %}{% set link_name = names.links.get(e.share_id) %}
         {% if file_name %}<a class="file-link" href="{{ url_for('manage.activity', file=e.artifact_id) }}">{{ icon('file', 'icon-sm') }}<span class="text-truncate">{{ file_name }}</span></a>{% endif %}
         {% if link_name %}<div class="text-secondary text-truncate">{{ icon('link', 'icon-sm') }} <a class="link-secondary" href="{{ url_for('manage.activity', link=e.share_id) }}">{{ link_name }}</a></div>{% endif %}
-        {% if not file_name and not link_name %}<span class="text-secondary">—</span>{% endif %}</div>
+        {% if not file_name and not link_name %}<span class="text-secondary event-none">—</span>{% endif %}</div>
       <span class="event-time"><time datetime="{{ e.occurred_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}" title="{{ e.occurred_at|dt }}">{{ e.occurred_at|local_input('%H:%M') }}</time></span>
     </div>
   {% endfor %}

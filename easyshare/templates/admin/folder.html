@@ -11,9 +11,10 @@
     {% if shared %}<div class="page-meta"><span class="state-quiet">{{ t('folders.shared_badge') }}</span></div>{% endif %}
   </div>
   <div class="form-actions">
-    <a class="btn btn-outline-secondary" href="{{ url_for('files.upload', folder=folder.id) }}">{{ icon('upload') }}{{ t('folders.upload_here') }}</a>
+    <a class="btn btn-outline-secondary ph-hide" href="{{ url_for('files.upload', folder=folder.id) }}">{{ icon('upload') }}{{ t('folders.upload_here') }}</a>
     <a class="btn btn-primary" href="{{ url_for('shares.new_for_folder', folder_id=folder.id) }}">{{ icon('link') }}{{ t('folders.share') }}</a>
     {% call ui.more_menu(t('folders.more_actions', name=folder.name), 'btn btn-outline-secondary') %}
+      <a class="dropdown-item ph-only" href="{{ url_for('files.upload', folder=folder.id) }}">{{ icon('upload') }}{{ t('folders.upload_here') }}</a>
       <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#rename-dialog">{{ icon('pencil') }}{{ t('folders.rename') }}</button>
       {% if can_nest %}<button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#subfolder-dialog">{{ icon('plus') }}{{ t('folders.new_sub') }}</button>{% endif %}
       <div class="dropdown-divider"></div>
@@ -27,7 +28,7 @@
   <div class="panel-head"><h2 id="files-heading" class="panel-title mb-0">{{ t('folders.files') }}</h2></div>
   {% if files %}
   {{ ui.bulk_tools(folder_tree, folder) }}
-  <div class="table-responsive"><table class="table table-stack align-middle mb-0">
+  <div class="table-responsive"><table class="table table-stack table-compact-m align-middle mb-0">
     <thead><tr><th scope="col" class="cell-check"><label class="check-hit"><input class="form-check-input" type="checkbox" aria-label="{{ t('bulk.select_all') }}" data-bulk-all></label></th><th scope="col">{{ t('field.name') }}</th><th scope="col" class="hide-sm">{{ t('files.type') }}</th><th scope="col">{{ t('folders.listed') }}</th><th scope="col" class="text-end">{{ t('action.actions') }}</th></tr></thead>
     <tbody>{% for f in files %}<tr data-select-row>
       <td class="cell-check"><label class="check-hit"><input class="form-check-input" type="checkbox" name="ids" value="{{ f.id }}" form="bulk-form" aria-label="{{ t('bulk.select', name=f.name) }}" data-bulk-item></label></td>

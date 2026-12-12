@@ -4,7 +4,7 @@
 <div class="page-head">
   <div><h1>{{ t('nav.files') }}</h1><p class="page-sub">{{ t('page.files_sub') }}</p></div>
   <div class="dropdown">
-    <button class="btn btn-primary" type="button" data-bs-toggle="dropdown" aria-expanded="false">{{ icon('plus') }}{{ t('files.create') }}</button>
+    <button class="btn btn-primary ph-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ t('files.create') }}">{{ icon('plus') }}<span class="btn-label">{{ t('files.create') }}</span></button>
     <div class="dropdown-menu dropdown-menu-end">
       <a class="dropdown-item d-flex gap-2 align-items-center" href="{{ url_for('files.upload') }}">{{ icon('upload') }}{{ t('files.upload') }}</a>
       <a class="dropdown-item d-flex gap-2 align-items-center" href="{{ url_for('files.paste') }}">{{ icon('file-code') }}{{ t('files.paste') }}</a>
@@ -29,7 +29,13 @@
     <option value="">{{ t('files.sort_updated') }}</option>
     <option value="name"{% if sort == 'name' %} selected{% endif %}>{{ t('files.sort_name') }}</option>
   </select>
-  <button class="btn btn-outline-secondary">{{ t('action.search') }}</button>
+  <button class="btn btn-outline-secondary no-js-only">{{ t('action.search') }}</button>
+  {% set args = dict(keep) %}{% if chip %}{% set _ = args.update({'exposure': chip}) %}{% endif %}
+  <span class="view-toggle" role="group" aria-label="{{ t('files.view') }}">
+    {% for value, name in (('list', 'menu'), ('grid', 'layout-dashboard')) %}
+      <a class="chip{% if view == value %} active{% endif %}" href="{{ url_for('files.index', view=value, **args) }}"{% if view == value %} aria-current="true"{% endif %} aria-label="{{ t('files.view_' ~ value) }}">{{ icon(name, 'icon-sm') }}<span class="chip-label">{{ t('files.view_' ~ value) }}</span></a>
+    {% endfor %}
+  </span>
 </form>
 <nav class="chips" aria-label="{{ t('files.filter_exposure') }}">
   {% for value in ('', 'public', 'protected', 'private') %}
@@ -39,12 +45,6 @@
   {% set args = dict(keep) %}{% if chip %}{% set _ = args.update({'exposure': chip}) %}{% endif %}
   {% if favorites %}{% set _ = args.pop('fav', none) %}{% else %}{% set _ = args.update({'fav': '1'}) %}{% endif %}
   <a class="chip{% if favorites %} active{% endif %}" href="{{ url_for('files.index', **args) }}"{% if favorites %} aria-current="true"{% endif %}>{{ icon('star', 'icon-sm') }}{{ t('files.favorites') }}</a>
-  {% set args = dict(keep) %}{% if chip %}{% set _ = args.update({'exposure': chip}) %}{% endif %}
-  <span class="chips-right" role="group" aria-label="{{ t('files.view') }}">
-    {% for value, name in (('list', 'menu'), ('grid', 'layout-dashboard')) %}
-      <a class="chip{% if view == value %} active{% endif %}" href="{{ url_for('files.index', view=value, **args) }}"{% if view == value %} aria-current="true"{% endif %}>{{ icon(name, 'icon-sm') }}{{ t('files.view_' ~ value) }}</a>
-    {% endfor %}
-  </span>
 </nav>
 
 <section class="panel p-0">
@@ -71,7 +71,7 @@
   </ul>
   {% else %}
   <div class="table-responsive">
-    <table class="table table-stack align-middle mb-0">
+    <table class="table table-stack table-compact-m align-middle mb-0">
       <thead><tr>
         <th scope="col" class="cell-check"><label class="check-hit"><input class="form-check-input" type="checkbox" aria-label="{{ t('bulk.select_all') }}" data-bulk-all></label></th>
         <th scope="col">{{ t('field.name') }}</th><th scope="col" class="hide-sm">{{ t('files.type') }}</th>
