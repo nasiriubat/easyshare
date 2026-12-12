@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>{{ t('nav.users') }}</h1><p class="page-sub">{{ t('page.users_sub') }}</p></div>
-  <a class="btn btn-primary" href="{{ url_for('admin.user_new') }}">{{ icon('user-plus') }}{{ t('users.add') }}</a>
+  <a class="btn btn-primary ph-icon" href="{{ url_for('admin.user_new') }}" aria-label="{{ t('users.add') }}">{{ icon('user-plus') }}<span class="btn-label">{{ t('users.add') }}</span></a>
 </div>
 
 <form class="filter-bar" method="get" role="search">
@@ -19,13 +19,13 @@
     <option value="">{{ t('users.all_statuses') }}</option>
     {% for s in ('active', 'pending', 'suspended') %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ t('status.' ~ s) }}</option>{% endfor %}
   </select>
-  <button class="btn btn-outline-secondary">{{ t('action.search') }}</button>
+  <button class="btn btn-outline-secondary no-js-only">{{ t('action.search') }}</button>
 </form>
 
 <section class="panel p-0">
   {% if users %}
   <div class="table-responsive">
-    <table class="table table-stack align-middle mb-0">
+    <table class="table table-stack table-compact-m align-middle mb-0">
       <thead><tr>
         <th scope="col">{{ t('field.name') }}</th><th scope="col">{{ t('field.role') }}</th>
         <th scope="col">{{ t('field.status') }}</th><th scope="col">{{ t('users.two_factor') }}</th>

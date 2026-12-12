@@ -11,9 +11,9 @@
 <div class="page-head">
   <div class="min-w-0"><h1>{{ share.label }}</h1></div>
   <div class="form-actions">
-    <a class="btn btn-outline-secondary" href="{{ url_for('shares.preview_as_recipient', share_id=share.id) }}">{{ icon('eye') }}{{ t('simulation.open') }}</a>
+    <a class="btn btn-outline-secondary ph-hide" href="{{ url_for('shares.preview_as_recipient', share_id=share.id) }}">{{ icon('eye') }}{{ t('simulation.open') }}</a>
     {% if editable %}
-    <form method="post" action="{{ url_for('shares.duplicate', share_id=share.id) }}"{% if share.mode == 'public' %} data-confirm="{{ t('shares.confirm_duplicate_public') }}"{% endif %}>
+    <form class="ph-hide" id="duplicate-form" method="post" action="{{ url_for('shares.duplicate', share_id=share.id) }}"{% if share.mode == 'public' %} data-confirm="{{ t('shares.confirm_duplicate_public') }}"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if share.mode == 'public' %}<input type="hidden" name="confirm_public" value="1">{% endif %}
       <button class="btn btn-outline-secondary">{{ icon('copy') }}{{ t('shares.duplicate') }}</button>
@@ -28,6 +28,8 @@
     </form>
     {% endif %}
     {% call ui.more_menu(t('shares.more_actions'), 'btn btn-outline-secondary') %}
+      <a class="dropdown-item ph-only" href="{{ url_for('shares.preview_as_recipient', share_id=share.id) }}">{{ icon('eye') }}{{ t('simulation.open') }}</a>
+      {% if editable %}<button type="submit" class="dropdown-item ph-only" form="duplicate-form">{{ icon('copy') }}{{ t('shares.duplicate') }}</button>{% endif %}
       <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#qr-dialog">{{ icon('qr-code') }}{{ t('shares.qr') }}</button>
       {% if editable %}<button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#preset-dialog">{{ icon('star') }}{{ t('presets.save_as_short') }}</button>{% endif %}
       {{ ui.menu_link('activity', t('shares.activity_log'), url_for('manage.activity', link=share.id)) }}

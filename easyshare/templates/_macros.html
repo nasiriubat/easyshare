@@ -168,7 +168,7 @@
 
 {% macro share_table(rows, show_target) %}
   {% set opens = link_opens(rows) %}
-  <div class="table-responsive"><table class="table table-stack align-middle mb-0">
+  <div class="table-responsive"><table class="table table-stack table-compact-m align-middle mb-0">
     <thead><tr>
       <th scope="col">{{ t('shares.label') }}</th>{% if show_target %}<th scope="col">{{ t('shares.target_column') }}</th>{% endif %}
       <th scope="col">{{ t('shares.who') }}</th><th scope="col">{{ t('field.status') }}</th>

@@ -10,16 +10,23 @@
   </div>
   <div class="form-actions">
     {% if latest.preview_state == 'ready' %}
-      <a class="btn btn-outline-secondary" href="{{ url_for('files.preview', artifact_id=artifact.id, version=latest.id) }}">{{ icon('eye') }}{{ t('files.preview') }}</a>
+      <a class="btn btn-outline-secondary ph-hide" href="{{ url_for('files.preview', artifact_id=artifact.id, version=latest.id) }}">{{ icon('eye') }}{{ t('files.preview') }}</a>
     {% endif %}
-    <form method="post" action="{{ url_for('manage.favorite', artifact_id=artifact.id) }}">
+    <form class="ph-hide" method="post" action="{{ url_for('manage.favorite', artifact_id=artifact.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-outline-secondary star{% if is_favorite %} on{% endif %}" aria-pressed="{{ 'true' if is_favorite else 'false' }}">{{ icon('star') }}{{ t('files.favorite') }}</button>
     </form>
-    <a class="btn btn-outline-secondary" href="{{ url_for('manage.activity', file=artifact.id) }}">{{ icon('activity') }}{{ t('nav.activity') }}</a>
-    <a class="btn btn-outline-secondary" href="{{ url_for('files.download', artifact_id=artifact.id, version=latest.id) }}">{{ icon('download') }}{{ t('files.download') }}</a>
+    <a class="btn btn-outline-secondary ph-hide" href="{{ url_for('manage.activity', file=artifact.id) }}">{{ icon('activity') }}{{ t('nav.activity') }}</a>
+    <a class="btn btn-outline-secondary ph-hide" href="{{ url_for('files.download', artifact_id=artifact.id, version=latest.id) }}">{{ icon('download') }}{{ t('files.download') }}</a>
+    {# Phones: one main action, the rest in a menu. #}
+    <span class="ph-only">{% call ui.more_menu(t('action.more_for', name=artifact.name), 'btn btn-outline-secondary') %}
+      {% if latest.preview_state == 'ready' %}{{ ui.menu_link('eye', t('files.preview'), url_for('files.preview', artifact_id=artifact.id, version=latest.id)) }}{% endif %}
+      {{ ui.menu_post('star', t('files.favorite_remove') if is_favorite else t('files.favorite_add'), url_for('manage.favorite', artifact_id=artifact.id)) }}
+      {{ ui.menu_link('activity', t('nav.activity'), url_for('manage.activity', file=artifact.id)) }}
+      {{ ui.menu_link('download', t('files.download'), url_for('files.download', artifact_id=artifact.id, version=latest.id)) }}
+    {% endcall %}</span>
     {% if current %}
-      <a class="btn btn-primary" href="{{ url_for('shares.new_for_file', artifact_id=artifact.id) }}">{{ icon('link') }}{{ t('shares.create') }}</a>
+      <a class="btn btn-primary" href="{{ url_for('shares.new_for_file', artifact_id=artifact.id) }}">{{ icon('link') }}<span class="ph-hide-text">{{ t('shares.create') }}</span><span class="ph-only-text">{{ t('action.share') }}</span></a>
     {% else %}
       <form method="post" action="{{ url_for('files.publish', artifact_id=artifact.id, version_id=latest.id) }}" data-confirm="{{ t('files.confirm_publish_public', number=latest.number, links=public_impact|join(', ')) if public_impact else t('files.confirm_publish', number=latest.number) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
