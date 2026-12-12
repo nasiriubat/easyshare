@@ -1277,5 +1277,7 @@
   "files.version_public_ok": "Näytä se heti julkisten linkkien kautta: {links}",
   "upload.folder_public": "julkinen linkki",
   "upload.public_ok": "Tällä kansiolla on julkinen linkki: kuka tahansa linkin saanut näkee tiedoston heti.",
-  "upload.error.public_folder": "Tällä kansiolla on julkinen linkki, joten tiedosto olisi heti julkinen. Vahvista valitsemalla ruutu."
+  "upload.error.public_folder": "Tällä kansiolla on julkinen linkki, joten tiedosto olisi heti julkinen. Vahvista valitsemalla ruutu.",
+  "bulk.hint_short": "Valitse tiedostoja, niin voit siirtää, kopioida, merkitä tai poistaa monta kerralla",
+  "bulk.move_one": "Siirrä kansioon…"
 }

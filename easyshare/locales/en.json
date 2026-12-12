@@ -1277,5 +1277,7 @@
   "files.version_public_ok": "Show it straight away through the public links: {links}",
   "upload.folder_public": "public link",
   "upload.public_ok": "This folder has a public link: anyone with it will see the file straight away.",
-  "upload.error.public_folder": "This folder has a public link, so the file would be public straight away. Tick the box to confirm."
+  "upload.error.public_folder": "This folder has a public link, so the file would be public straight away. Tick the box to confirm.",
+  "bulk.hint_short": "Tick files to move, copy, tag or trash several at once",
+  "bulk.move_one": "Move to folder…"
 }

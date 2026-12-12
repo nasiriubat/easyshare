@@ -257,6 +257,7 @@
     {{ menu_post('star', t('files.favorite_remove') if fav else t('files.favorite_add'), url_for('manage.favorite', artifact_id=f.id), '', false, {'next': request.full_path.rstrip('?')}) }}
     {{ menu_link('eye', t('files.preview'), url_for('files.preview', artifact_id=f.id)) }}
     {{ menu_link('download', t('files.download'), url_for('files.download', artifact_id=f.id)) }}
+    <button type="button" class="dropdown-item" data-row-move="{{ f.id }}" hidden>{{ icon('folder') }}{{ t('bulk.move_one') }}</button>
     <div class="dropdown-divider"></div>
     {{ menu_post('trash-2', t('trash.move'), url_for('manage.trash_file', artifact_id=f.id), '', true, {'next': request.full_path.rstrip('?')}) }}
   {% endcall %}
@@ -293,16 +294,19 @@
     <button class="btn btn-outline-secondary btn-sm" data-bulk-apply>{{ t('bulk.apply') }}</button>
   </div>
 </form>
-<div class="select-bar" role="region" aria-label="{{ t('bulk.toolbar') }}" data-select-bar hidden>
+{# Wide screens: the list's header row (a hint when nothing is ticked). Phones: a bar above the bottom menu. #}
+<div class="select-bar" role="region" aria-label="{{ t('bulk.toolbar') }}" data-select-bar>
+  <span class="select-idle">{{ icon('square-check') }}{{ t('bulk.hint_short') }}</span>
   <span class="select-count" role="status" aria-live="polite"><b data-select-n>0</b><span>{{ t('bulk.selected_word') }}</span></span>
   <button type="button" class="btn" data-select-all>{{ icon('check') }}<span class="btn-label">{{ t('bulk.select_page') }}</span></button>
-  <span class="select-sep" aria-hidden="true"></span>
-  <button type="button" class="btn" data-select-move aria-haspopup="dialog">{{ icon('folder') }}<span class="btn-label">{{ t('bulk.move_short') }}</span></button>
-  <button type="submit" class="btn" form="bulk-form" name="action" value="copy" data-select-submit>{{ icon('copy') }}<span class="btn-label">{{ t('bulk.copy_short') }}</span></button>
-  <button type="button" class="btn" data-select-tag aria-haspopup="dialog">{{ icon('tag') }}<span class="btn-label">{{ t('bulk.tag_short') }}</span></button>
-  <button type="submit" class="btn btn-select-danger" form="bulk-form" name="action" value="trash" data-select-submit>{{ icon('trash-2') }}<span class="btn-label">{{ t('bulk.trash') }}</span></button>
-  <span class="select-sep" aria-hidden="true"></span>
-  <button type="button" class="btn btn-select-clear" data-select-clear aria-label="{{ t('bulk.clear') }}" title="{{ t('bulk.clear') }} (Esc)">{{ icon('x') }}</button>
+  <span class="select-actions">
+    <button type="button" class="btn" data-select-move aria-haspopup="dialog">{{ icon('folder') }}<span class="btn-label">{{ t('bulk.move_short') }}</span></button>
+    <button type="submit" class="btn" form="bulk-form" name="action" value="copy" data-select-submit>{{ icon('copy') }}<span class="btn-label">{{ t('bulk.copy_short') }}</span></button>
+    <button type="button" class="btn" data-select-tag aria-haspopup="dialog">{{ icon('tag') }}<span class="btn-label">{{ t('bulk.tag_short') }}</span></button>
+    <button type="submit" class="btn btn-select-danger" form="bulk-form" name="action" value="trash" data-select-submit data-select-trash>{{ icon('trash-2') }}<span class="btn-label">{{ t('bulk.trash') }}</span></button>
+    <span class="select-sep" aria-hidden="true"></span>
+    <button type="button" class="btn btn-select-clear" data-select-clear aria-label="{{ t('bulk.clear') }}" title="{{ t('bulk.clear') }} (Esc)">{{ icon('x') }}</button>
+  </span>
 </div>
 <div class="modal fade" id="move-dialog" tabindex="-1" aria-labelledby="move-title" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-sm-wide">

@@ -139,8 +139,9 @@
   });
 
   // Selecting files. Without scripts a plain bar with a select and Apply stays visible. With
-  // scripts a floating action bar appears once something is ticked: Move (folder picker), Copy,
-  // Tag and Move to trash post the same form. Shift-click ticks a range; Escape clears.
+  // scripts the list's header row turns into the actions once something is ticked (on phones a
+  // bar above the bottom menu): Move (folder picker), Copy, Tag and Move to trash post the same
+  // form. Shift-click ticks a range; Escape clears; Delete moves the ticked files to the trash.
   document.querySelectorAll("[data-bulk]").forEach(function (form) {
     var items = Array.prototype.slice.call(document.querySelectorAll("[data-bulk-item]"));
     var all = document.querySelector("[data-bulk-all]");
@@ -166,8 +167,8 @@
         form.querySelectorAll("[data-bulk-for]").forEach(function (el) { el.hidden = el.getAttribute("data-bulk-for") !== action.value; });
         return;
       }
-      var was = !bar.hidden;
-      bar.hidden = !n;
+      var was = bar.classList.contains("is-active");
+      bar.classList.toggle("is-active", n > 0);
       document.body.classList.toggle("has-selection", n > 0);
       bar.querySelector("[data-select-n]").textContent = n;
       var selectAll = bar.querySelector("[data-select-all]");
@@ -218,7 +219,30 @@
         sync();
       });
       document.addEventListener("keydown", function (event) {
-        if (event.key !== "Escape" || bar.hidden || document.querySelector(".modal.show, .dropdown-menu.show")) return;
+        if (!chosen().length || document.querySelector(".modal.show, .dropdown-menu.show")) return;
+        if (event.key === "Escape") {
+          items.forEach(function (item) { item.checked = false; });
+          sync();
+        } else if ((event.key === "Delete" || event.key === "Backspace") && !event.target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]")) {
+          event.preventDefault();   // the trash has Undo, so no question first
+          bar.querySelector("[data-select-trash]").click();
+        }
+      });
+      // "Move to folder…" in a row's menu: the same folder picker, for that one file.
+      // Cancelled, it leaves nothing ticked.
+      var rowMove = false;
+      document.querySelectorAll("[data-row-move]").forEach(function (button) {
+        button.hidden = false;
+        button.addEventListener("click", function () {
+          items.forEach(function (item) { item.checked = item.value === button.getAttribute("data-row-move"); });
+          sync();
+          rowMove = true;
+          bar.querySelector("[data-select-move]").click();
+        });
+      });
+      moveDialog.addEventListener("hidden.bs.modal", function () {
+        if (!rowMove) return;
+        rowMove = false;
         items.forEach(function (item) { item.checked = false; });
         sync();
       });
