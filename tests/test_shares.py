@@ -6,13 +6,13 @@ from datetime import timedelta
 
 import pytest
 from cryptography.fernet import Fernet
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from easyshare import clock
 from easyshare.config import Config
 from easyshare.content import create_content_app
 from easyshare.db import db
-from easyshare.models import ActivityEvent, Artifact, Folder, OtpChallenge, Recipient, Session, Share, User
+from easyshare.models import ActivityEvent, Artifact, Folder, OtpChallenge, Recipient, Session, Share, User, Version
 from easyshare.services import PermissionDenied, ValidationError, artifacts, folders, shares, uploads
 
 from .conftest import APP, Browser
@@ -125,18 +125,36 @@ def test_draft_file_cannot_be_shared(app, cfg, folder):
     assert error.value.key == "shares.error.not_published"
 
 
-def test_upload_into_a_shared_folder_stays_a_draft(app, cfg, browser, folder):
-    """Publishing would add the file to the folder's link, so that stays the owner's decision."""
+def test_upload_into_a_shared_folder_shows_in_its_link_at_once(app, cfg, browser, folder):
+    """Like any file drive: a file put into a shared folder is shared with it."""
     _sid, slug, reveal = make_share(app, cfg, folder_id=folder["folder"], label="Folder link", show_identity=False)
     response = upload(browser, "late.html", b"<h1>LATE</h1>", folder_id=folder["folder"])
+    assert response.headers["Location"].endswith("/shares/new"), "one upload goes straight on to sharing"
     aid = artifact_id(response)
     with app.app_context():
-        assert db.get(Artifact, aid).current_version_id is None
+        assert db.get(Artifact, aid).current_version_id == db.get(Artifact, aid).versions[0].id
     page = browser.get(f"/admin/files/{aid}").get_data(as_text=True)
-    assert "is a draft" in page and f"/admin/files/{aid}/shares/new" not in page
+    assert "Only you can see this file" not in page and f"/admin/files/{aid}/shares/new" in page
     visitor = Browser(app)
     enter_pin(visitor, slug, reveal.shared_pin)
-    assert "late" not in open_link(visitor, slug).get_data(as_text=True)
+    assert "late" in open_link(visitor, slug).get_data(as_text=True)
+
+
+def test_upload_into_a_public_folder_needs_the_box_ticked(app, cfg, browser, folder):
+    make_share(app, cfg, folder_id=folder["folder"], mode="public", label="Open folder")
+    form = browser.get(f"/admin/files/upload?folder={folder['folder']}").get_data(as_text=True)
+    assert 'data-public="1"' in form and 'name="confirm_public"' in form
+    with app.app_context():
+        before = db.scalar(select(func.count()).select_from(Artifact))
+        blobs = len(list((cfg.data_dir / "blobs").rglob("original")))
+    refused = upload(browser, "open.html", b"<h1>OPEN</h1>", folder_id=folder["folder"])
+    assert refused.status_code == 302 and "/upload" in refused.headers["Location"]
+    with app.app_context():
+        assert db.scalar(select(func.count()).select_from(Artifact)) == before, "nothing stored without the tick"
+        assert len(list((cfg.data_dir / "blobs").rglob("original"))) == blobs
+    aid = artifact_id(upload(browser, "open.html", b"<h1>OPEN</h1>", folder_id=folder["folder"], confirm_public="1"))
+    with app.app_context():
+        assert db.get(Artifact, aid).current_version_id is not None
 
 
 def test_revoked_link_can_be_restored(app, cfg, browser, published):
@@ -669,36 +687,44 @@ def test_links_are_independent(app, cfg, browser, published):
 def test_fixed_and_latest_links_and_public_publish_confirmation(app, cfg, browser, published, content):
     _f, fixed_slug, _ = make_share(app, cfg, published, mode="public", label="Fixed public")
     _l, latest_slug, latest = make_share(app, cfg, published, version_policy="latest", label="Latest PIN")
-    browser.post(f"/admin/files/{published}/versions", {"file": (io.BytesIO(b"<h1>VERSION-TWO</h1>"), "v2.html")},
-                 form_page=f"/admin/files/{published}", content_type="multipart/form-data")
-    with app.app_context():
-        v2 = db.get(Artifact, published).versions[0].id
+    fixed_visitor, latest_visitor = Browser(app), Browser(app)
+    enter_pin(latest_visitor, latest_slug, latest.shared_pin)
 
     def body(visitor, slug):
         return content.get(frame_path(open_link(visitor, slug).get_data(as_text=True)), base_url=CONTENT).get_data()
 
-    fixed_visitor, latest_visitor = Browser(app), Browser(app)
-    enter_pin(latest_visitor, latest_slug, latest.shared_pin)
-    assert body(fixed_visitor, fixed_slug) == body(latest_visitor, latest_slug) == SECRET_PAGE, "drafts are never served"
-
-    browser.post(f"/admin/files/{published}/versions/{v2}/publish", form_page=f"/admin/files/{published}")
+    assert body(fixed_visitor, fixed_slug) == body(latest_visitor, latest_slug) == SECRET_PAGE
+    browser.post(f"/admin/files/{published}/versions", {"file": (io.BytesIO(b"<h1>VERSION-TWO</h1>"), "v2.html")},
+                 form_page=f"/admin/files/{published}", content_type="multipart/form-data")
+    with app.app_context():
+        v2 = db.get(Artifact, published).versions[0].id
+        assert db.get(Artifact, published).current_version_id == v2, "a new version is live at once"
     assert body(latest_visitor, latest_slug) == b"<h1>VERSION-TWO</h1>"
     assert body(fixed_visitor, fixed_slug) == SECRET_PAGE, "fixed links keep their version"
 
-    # A public link that follows the latest version makes publishing a public act.
+    # Behind a public link that follows the latest version, a new version is a public act.
     make_share(app, cfg, published, mode="public", version_policy="latest", label="Latest public")
-    browser.post(f"/admin/files/{published}/versions", {"file": (io.BytesIO(b"<h1>VERSION-THREE</h1>"), "v3.html")},
-                 form_page=f"/admin/files/{published}", content_type="multipart/form-data")
+    page = browser.get(f"/admin/files/{published}").get_data(as_text=True)
+    assert "Show it straight away through the public links: Latest public" in page
+    refused = browser.post(f"/admin/files/{published}/versions", {"file": (io.BytesIO(b"<h1>VERSION-THREE</h1>"), "v3.html")},
+                           form_page=f"/admin/files/{published}", content_type="multipart/form-data", follow_redirects=True)
+    assert "Latest public" in refused.get_data(as_text=True)
     with app.app_context():
         artifact = db.get(Artifact, published)
-        v3 = artifact.versions[0]
+        assert artifact.current_version_id == v2 and len(artifact.versions) == 2, "refused: nothing stored"
+        assert len(list((cfg.data_dir / "blobs").rglob("original"))) == 2
+    browser.post(f"/admin/files/{published}/versions", {"file": (io.BytesIO(b"<h1>VERSION-THREE</h1>"), "v3.html"),
+                                                         "confirm_public": "1"},
+                 form_page=f"/admin/files/{published}", content_type="multipart/form-data")
+    assert body(latest_visitor, latest_slug) == b"<h1>VERSION-THREE</h1>"
+    with app.app_context():
+        v3 = db.get(Artifact, published).versions[0]
+        assert v3.number == 3 and db.get(Artifact, published).current_version_id == v3.id
+        # Putting an older version back through a public link still asks first.
         with pytest.raises(ValidationError) as error:
-            artifacts.publish(db.scalar(select(User)), artifact, v3, cfg=cfg)
+            artifacts.publish(db.scalar(select(User)), db.get(Artifact, published), db.get(Version, v2), cfg=cfg)
         assert error.value.key == "files.error.public_confirm" and "Latest public" in error.value.params["links"]
         db.rollback()
-        assert db.get(Artifact, published).current_version_id == v2
-    page = browser.get(f"/admin/files/{published}").get_data(as_text=True)
-    assert "will become PUBLIC through: Latest public" in page
 
 
 # --- Viewing modes -------------------------------------------------------------------------------

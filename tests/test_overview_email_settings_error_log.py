@@ -186,8 +186,12 @@ def test_overview_is_an_action_centre_scoped_to_the_user(app, cfg, browser, owne
         Browser(app).get(f"/s/{slug}", follow_redirects=True)
     browser.login("owner@example.com")
     waiting = artifact_id(upload(browser, "waiting.html", PAGE))
-    browser.post(f"/admin/files/{waiting}/versions", {"file": (io.BytesIO(PAGE), "waiting-2.html")},
-                 form_page=f"/admin/files/{waiting}", content_type="multipart/form-data")   # a newer draft waits
+    with app.app_context():
+        # As if someone had sent it in through a folder link: only its owner sees it yet.
+        from easyshare.models import Artifact
+        held = db.get(Artifact, waiting)
+        held.versions[0].state, held.current_version_id = "draft", None
+        db.commit()
     with app.app_context():
         from easyshare.models import User
         boss = db.scalar(select(User).where(User.role == "owner"))
@@ -200,7 +204,7 @@ def test_overview_is_an_action_centre_scoped_to_the_user(app, cfg, browser, owne
         assert {a.name for a, _exposure in mine["recent"]} == {"Popular", "waiting"}
         assert theirs["files"] == 0 and theirs["opens_week"] == 0 and theirs["top"] == [] and theirs["recent"] == [] and "users" not in theirs
     page = browser.get("/admin/").get_data(as_text=True)
-    assert "Needs your attention" in page and "Links ending within 7 days: 1" in page and "Files with a draft waiting to be published: 1" in page
+    assert "Needs your attention" in page and "Links ending within 7 days: 1" in page and "Files sent in through links that only you can see yet: 1" in page
     assert "Two-factor verification is off" in page and "Recent files" in page and 'class="recent-list"' in page
     assert 'class="count-grid"' not in page and "Paste HTML" not in page, "no file-count cards and no paste tile"
     assert "This week" in page and "Popular" in page and "<svg class=\"chart\"" not in page and "style=" not in page

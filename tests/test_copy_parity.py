@@ -33,13 +33,14 @@ def test_copy_is_a_separate_published_file_without_links(app, cfg, browser, publ
         assert (uploads.version_dir(cfg, source.versions[0].storage_key) / "original").is_file()
 
 
-def test_copy_in_a_shared_folder_waits_as_a_draft(app, cfg, browser, folder):
+def test_copy_in_a_shared_folder_is_live_like_its_source(app, cfg, browser, folder):
+    """The copy holds the same bytes as a file the folder's link already shows."""
     make_share(app, cfg, folder_id=folder["folder"], mode="pin")
     done = browser.post(f"/admin/files/{folder['inside.html']}/copy", form_page=f"/admin/files/{folder['inside.html']}")
     twin_id = done.headers["Location"].rsplit("/", 1)[1]
     with app.app_context():
         twin = db.get(Artifact, twin_id)
-        assert twin.folder_id == folder["folder"] and twin.current_version_id is None, "copying shows nobody anything new"
+        assert twin.folder_id == folder["folder"] and twin.current_version_id == twin.versions[0].id
 
 
 def test_cannot_copy_someone_elses_file(app, cfg, published, make_user):

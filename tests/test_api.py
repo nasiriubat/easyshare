@@ -51,12 +51,11 @@ def api(app, owner):
 
 
 def new_file(api, html="<h1>api</h1>", name="From API", publish=True):
+    """An upload is live at once; `publish` is kept so older calls read the same."""
     created = api.post("/files", json={"name": name, "html": html})
     assert created.status_code == 201, created.get_data(as_text=True)
     data = created.get_json()
-    if publish:
-        done = api.post(f"/files/{data['file']['id']}/versions/{data['version']['id']}/publish", json={})
-        assert done.status_code == 200
+    assert data["file"]["published"] is True and data["version"]["current"] is True
     return data["file"]["id"], data["version"]["id"]
 
 
@@ -113,6 +112,7 @@ def test_scopes_narrow_what_a_token_can_do(app, owner):
     denied = [
         reader.post("/files", json={"name": "x", "html": "<p>x</p>"}),
         reader.post(f"/files/{fid}/versions/{vid}/publish", json={}),
+        reader.post(f"/files/{fid}/versions", json={"html": "<p>v2</p>"}),
         reader.get("/shares"),
         reader.post(f"/files/{fid}/shares", json={"label": "x", "mode": "pin", "pin_strategy": "shared"}),
         reader.call("DELETE", f"/files/{fid}"),
@@ -120,7 +120,13 @@ def test_scopes_narrow_what_a_token_can_do(app, owner):
     ]
     assert all(r.status_code == 403 and r.get_json()["error"]["code"] == "insufficient_scope" for r in denied)
     with app.app_context():
-        assert db.get(Artifact, fid).current_version_id is None and db.get(Artifact, fid).trashed_at is None
+        assert db.get(Artifact, fid).current_version_id == vid and db.get(Artifact, fid).trashed_at is None
+        assert len(db.get(Artifact, fid).versions) == 1
+
+    # Replacing a file changes what its links show, so it also needs versions:publish.
+    writer = Api(app, make_token(app, scopes=["files:read", "files:write"]))
+    refused = writer.post(f"/files/{fid}/versions", json={"html": "<p>v2</p>"})
+    assert refused.status_code == 403 and refused.get_json()["error"]["code"] == "insufficient_scope"
 
 
 def test_token_cannot_exceed_its_owner(app, owner, make_user):
@@ -148,12 +154,9 @@ def test_upload_publish_share_revoke_round_trip(app, api):
                                content_type="multipart/form-data")
     assert upload_response.status_code == 201
     file = upload_response.get_json()["file"]
-    assert file["name"] == "Report" and file["published"] is False and file["exposure"] == "private"
-    vid = upload_response.get_json()["version"]["id"]
-
-    not_yet = api.post(f"/files/{file['id']}/shares", json={"label": "Too early", "mode": "pin", "pin_strategy": "shared"})
-    assert not_yet.status_code == 422 and not_yet.get_json()["error"]["code"] == "shares.not_published"
-    assert api.post(f"/files/{file['id']}/versions/{vid}/publish", json={}).get_json()["current"] is True
+    # Ready to share at once, and still private: nobody can open it without a link.
+    assert file["name"] == "Report" and file["published"] is True and file["exposure"] == "private"
+    assert upload_response.get_json()["version"]["current"] is True
 
     created = api.post(f"/files/{file['id']}/shares", json={
         "label": "Client review", "mode": "pin", "pin_strategy": "individual", "recipients": ["Anna", "Ben"],
@@ -199,12 +202,19 @@ def test_public_needs_flag_and_scope(app, owner):
                                                     "version_policy": "latest"})
     assert public.status_code == 201 and full.get(f"/files/{fid}").get_json()["exposure"] == "public"
 
-    # Publishing a new version into a public "latest" link is a public act.
-    draft = full.post(f"/files/{fid}/versions", json={"name": "ignored", "html": "<h1>v2</h1>"}).get_json()
-    assert draft["state"] == "draft" and draft["number"] == 2
-    assert full.post(f"/files/{fid}/versions/{draft['id']}/publish", json={}).status_code == 409
-    assert limited.post(f"/files/{fid}/versions/{draft['id']}/publish", json={"confirm_public": True}).status_code == 409
-    assert full.post(f"/files/{fid}/versions/{draft['id']}/publish", json={"confirm_public": True}).status_code == 200
+    # A new version goes live at once, so behind a public "latest" link it is a public act.
+    unconfirmed = full.post(f"/files/{fid}/versions", json={"name": "ignored", "html": "<h1>v2</h1>"})
+    assert unconfirmed.status_code == 409 and unconfirmed.get_json()["error"]["code"] == "files.public_confirm"
+    no_scope = limited.post(f"/files/{fid}/versions", json={"html": "<h1>v2</h1>", "confirm_public": True})
+    assert no_scope.status_code == 409
+    assert len(full.get(f"/files/{fid}/versions").get_json()["items"]) == 1, "a refused version leaves nothing behind"
+    confirmed = full.post(f"/files/{fid}/versions", json={"html": "<h1>v2</h1>", "confirm_public": True})
+    assert confirmed.status_code == 201
+    v2 = confirmed.get_json()
+    assert v2["state"] == "published" and v2["current"] is True and v2["number"] == 2
+    as_file = full.post(f"/files/{fid}/versions", data={"file": (io.BytesIO(b"<h1>v3</h1>"), "v3.html"), "confirm_public": "1"},
+                        content_type="multipart/form-data")
+    assert as_file.status_code == 201 and as_file.get_json()["number"] == 3
 
 
 def test_validation_and_errors_are_uniform(app, api):

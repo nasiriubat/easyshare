@@ -41,16 +41,16 @@ gives them the same convenience with a real gate in front.
 - **Invite and follow up**: email the link to the people on the list, and get a note the
   first time each of them opens it, or one summary a day or a week.
 - **Receive files**: a folder link can let people send files to you; they arrive as
-  drafts only you see.
+  files only you see until you publish them.
 - **Viewer**: HTML, images, PDF, CSV, text and Word documents in the browser, with an optional
   watermark naming the viewer, focus mode and full screen.
-- **Versions**: the first upload of a file is published at once, a replacement is a draft until you publish it; roll back at any time.
+- **No drafts**: an upload is ready to share at once, and a new version replaces the current one at once; older versions are kept, so you can put one back.
   Links can stay on one version or follow the latest.
 - **Organise** with nested folders, tags, favourites, search, sorting, list or grid view
   and bulk actions. Move, copy and delete files; deleted files wait 30 days in the trash. Save link settings as presets, duplicate a link, and preview exactly
   what a recipient will see.
 - **Overview** that starts with what needs your attention (links about to end, refused
-  sign-ins, drafts waiting to be published), then recent files, activity and the week's numbers.
+  sign-ins, files sent in through links), then recent files, activity and the week's numbers.
 - **Activity** log of opens, downloads and denied attempts, with CSV export, and an
   **error log** for things that went wrong in the background (a failed email, a document
   that could not be converted).

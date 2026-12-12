@@ -47,7 +47,7 @@ will get an answer within a week. Only the latest release is supported.
   may not be a loopback or link-local address.
 - **Files sent in by recipients are contained.** Only people who got through a folder
   link that asks for files can send them, never through a public link. Each file passes
-  the same checks as a staff upload and arrives as an unpublished draft, so it is listed
+  the same checks as a staff upload and arrives unpublished, so it is listed
   to nobody. Each link and each visitor has a cap.
 - **The webhook cannot be turned inwards.** Only the owner sets it. It must be an https
   address whose name resolves only to public internet addresses, checked at every send,

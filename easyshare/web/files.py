@@ -32,8 +32,8 @@ def _artifact(artifact_id: str) -> Artifact:
 
 
 def _place(artifact: Artifact) -> None:
-    """Put a fresh upload into the chosen folder and give it the chosen tags. The file is
-    still an unpublished draft here, so this exposes nothing, even in a shared folder."""
+    """Put a fresh upload into the chosen folder and give it the chosen tags. It is not
+    live yet at this point, so the move itself exposes nothing; _go_live comes next."""
     folder_id = request.form.get("folder_id", "")
     if folder_id:
         folder = folders.get_for(g.user, folder_id)
@@ -45,15 +45,24 @@ def _place(artifact: Artifact) -> None:
         artifacts.set_tags(g.user, artifact, tags)
 
 
-def _publish_fresh(artifact: Artifact) -> bool:
-    """Publish the first version of a fresh upload so it can be shared straight away.
-    Publishing by itself exposes nothing: only links do, and a new file has none. The one
-    exception is a folder that is already shared by a link, which lists every published
-    file in it; there the upload stays a draft until its owner publishes it."""
-    if artifact.folder_id and shares.live_folder_links(artifact.folder_id, cfg()):
-        return False
-    artifacts.publish(g.user, artifact, artifact.versions[0], cfg=cfg())
-    return True
+def _public_folder_ids(tree) -> set[str]:
+    """Folders in which a new file is shown through a public link."""
+    return {f.id for f, _level in tree if shares.public_folder_links(f.id, cfg())}
+
+
+def _check_public_folder() -> None:
+    """An upload into a folder with a public link is public at once, as in any file drive.
+    That needs the box ticked, checked before any bytes are stored."""
+    folder_id = request.form.get("folder_id", "")
+    if folder_id and request.form.get("confirm_public") != "1" and shares.public_folder_links(folder_id, cfg()):
+        raise ValidationError("upload.error.public_folder")
+
+
+def _go_live(artifact: Artifact) -> None:
+    """Uploads are live at once, like in any file drive: share them straight away. A new
+    file has no links of its own; in a shared folder its links show it."""
+    artifacts.publish(g.user, artifact, artifact.versions[0], cfg=cfg(),
+                      confirm_public=request.form.get("confirm_public") == "1")
 
 
 @bp.errorhandler(PermissionDenied)
@@ -101,9 +110,10 @@ def index():
 @login_required
 def upload():
     tree = folders.tree_for(g.user)
+    public_ids = _public_folder_ids(tree)
     if request.method == "GET":
         return render_template("admin/upload.html", results=None, max_mb=cfg().max_upload_mb, folder_tree=tree,
-                               chosen_folder=request.args.get("folder", ""))
+                               public_ids=public_ids, chosen_folder=request.args.get("folder", ""))
 
     incoming = [f for f in request.files.getlist("files") if f and f.filename]
     if not incoming:
@@ -112,6 +122,14 @@ def upload():
     if len(incoming) > MAX_FILES_PER_UPLOAD:
         flash(_t("upload.error.too_many", limit=MAX_FILES_PER_UPLOAD), "danger")
         return redirect(url_for("files.upload"))
+    try:
+        _check_public_folder()
+    except ValidationError as exc:
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify(results=[{"name": uploads.clean_name(f.filename), "ok": False, "error": _t(exc.key)}
+                                    for f in incoming])
+        flash(_t(exc.key), "danger")
+        return redirect(url_for("files.upload", folder=request.form.get("folder_id", "")))
 
     entry = request.form.get("entry_path", "").strip() or None
     single_name = request.form.get("name", "").strip() if len(incoming) == 1 else ""
@@ -124,14 +142,13 @@ def upload():
                 title = single_name or display.rsplit(".", 1)[0] or display
                 artifact = artifacts.create(g.user, title, ingested, request.form.get("description", ""))
                 _place(artifact)
-                published = _publish_fresh(artifact)
+                _go_live(artifact)
                 db.commit()
             except BaseException:
                 db.rollback()
                 uploads.remove_version_files(cfg(), ingested.storage_key)
                 raise
-            results.append({"name": display, "ok": True, "artifact": artifact, "warnings": ingested.warnings,
-                            "published": published})
+            results.append({"name": display, "ok": True, "artifact": artifact, "warnings": ingested.warnings})
         except ValidationError as exc:
             audit.record("artifact.upload_rejected", result="denied", reason_code=exc.key)
             db.commit()
@@ -140,14 +157,15 @@ def upload():
         # The upload page sends files one at a time and shows each result in its queue.
         return jsonify(results=[
             {"name": r["name"], "ok": True, "url": url_for("files.detail", artifact_id=r["artifact"].id),
-             "share_url": url_for("shares.new_for_file", artifact_id=r["artifact"].id) if r["published"] else None,
+             "share_url": url_for("shares.new_for_file", artifact_id=r["artifact"].id),
              "warnings": bool(r["warnings"])}
             if r["ok"] else {"name": r["name"], "ok": False, "error": r["error"]} for r in results])
     if len(results) == 1 and results[0]["ok"]:
-        flash(_t("upload.created" if results[0]["published"] else "upload.created_draft"), "success")
-        return redirect(url_for("files.detail", artifact_id=results[0]["artifact"].id))
+        # One file: straight on to sharing it.
+        flash(_t("upload.created"), "success")
+        return redirect(url_for("shares.new_for_file", artifact_id=results[0]["artifact"].id))
     return render_template("admin/upload.html", results=results, max_mb=cfg().max_upload_mb, folder_tree=tree,
-                           chosen_folder=request.form.get("folder_id", ""))
+                           public_ids=public_ids, chosen_folder=request.form.get("folder_id", ""))
 
 
 @bp.route("/paste", methods=["GET", "POST"])
@@ -163,21 +181,23 @@ def paste():
                 raise ValidationError("upload.error.empty")
             if len(data) > MAX_PASTE_BYTES:
                 raise ValidationError("upload.error.too_large", limit=MAX_PASTE_BYTES // (1024 * 1024))
+            _check_public_folder()
             ingested = uploads.ingest(cfg(), "pasted.html", io.BytesIO(data))
             try:
                 artifact = artifacts.create(g.user, form["name"], ingested)
                 _place(artifact)
-                published = _publish_fresh(artifact)
+                _go_live(artifact)
                 db.commit()
             except BaseException:
                 db.rollback()
                 uploads.remove_version_files(cfg(), ingested.storage_key)
                 raise
-            flash(_t("upload.created" if published else "upload.created_draft"), "success")
-            return redirect(url_for("files.detail", artifact_id=artifact.id))
+            flash(_t("upload.created"), "success")
+            return redirect(url_for("shares.new_for_file", artifact_id=artifact.id))
         except ValidationError as exc:
             error = _t(exc.key, **exc.params)
-    return render_template("admin/paste.html", form=form, error=error, folder_tree=folders.tree_for(g.user),
+    tree = folders.tree_for(g.user)
+    return render_template("admin/paste.html", form=form, error=error, folder_tree=tree, public_ids=_public_folder_ids(tree),
                            chosen_folder=request.values.get("folder_id", request.args.get("folder", "")))
 
 
@@ -226,7 +246,7 @@ def copy(artifact_id: str):
         db.rollback()
         flash(_t(exc.key, **exc.params), "danger")
         return redirect(url_for("files.detail", artifact_id=artifact.id))
-    flash(_t("files.copied" if twin.current_version_id else "files.copied_draft", name=twin.name), "success")
+    flash(_t("files.copied", name=twin.name), "success")
     return redirect(url_for("files.detail", artifact_id=twin.id))
 
 
@@ -239,10 +259,14 @@ def add_version(artifact_id: str):
         flash(_t("upload.error.none"), "danger")
         return redirect(url_for("files.detail", artifact_id=artifact.id))
     try:
+        confirm = request.form.get("confirm_public") == "1"
+        affected = shares.publish_public_impact(artifact, cfg())
+        if affected and not confirm:   # refused before any bytes are stored
+            raise ValidationError("files.error.public_confirm", links=", ".join(s.label for s in affected))
         ingested = uploads.ingest(cfg(), item.filename, item.stream,
                                   entry_path=request.form.get("entry_path", "").strip() or None)
         try:
-            artifacts.add_version(g.user, artifact, ingested)
+            artifacts.add_version(g.user, artifact, ingested, cfg=cfg(), confirm_public=confirm)
             db.commit()
         except BaseException:
             db.rollback()

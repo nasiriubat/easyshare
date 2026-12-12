@@ -91,6 +91,8 @@
       var field = form.elements[name];
       if (field) data.append(name, field.value);
     });
+    var confirmPublic = form.elements.confirm_public;
+    if (confirmPublic && confirmPublic.checked) data.append("confirm_public", "1");
     if (single) data.append("name", form.elements.name.value);
     data.append("files", item.file, item.file.name);
 
@@ -127,6 +129,7 @@
           slot.appendChild(share);
         }
         item.url = result.url;
+        item.shareUrl = result.share_url;
       } else {
         setState(item, "failed", result && result.error ? result.error : request.status === 413 ? text("too-large") : text("error"));
       }
@@ -160,8 +163,8 @@
       var failed = items.filter(function (item) { return item.state === "failed"; }).length;
       status.textContent = text("summary").replace("{done}", ok.length).replace("{failed}", failed);
       allFiles.hidden = false;
-      // One file that went through: go straight to it, as before.
-      if (single && ok.length === 1) window.location.href = ok[0].url;
+      // One file that went through: straight on to sharing it.
+      if (single && ok.length === 1) window.location.href = ok[0].shareUrl ? ok[0].shareUrl + "?uploaded=1" : ok[0].url;
     })();
   });
 })();

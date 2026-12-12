@@ -105,8 +105,12 @@
     <label class="form-label" for="file">{{ t('files.choose_file') }}</label>
     <div class="form-actions">
       <input class="form-control file-input" id="file" name="file" type="file" required>
-      <button class="btn btn-outline-secondary text-nowrap">{{ icon('upload') }}{{ t('files.upload_draft') }}</button>
+      <button class="btn btn-outline-secondary text-nowrap">{{ icon('upload') }}{{ t('files.upload_version') }}</button>
     </div>
+    {% if public_impact %}
+    <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="version_public" name="confirm_public" value="1">
+      <label class="form-check-label small" for="version_public">{{ t('files.version_public_ok', links=public_impact|join(', ')) }}</label></div>
+    {% endif %}
   </form>
 </section>
 </div>

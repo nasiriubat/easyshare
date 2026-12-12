@@ -50,8 +50,12 @@ def upload(browser, name, data, **extra):
 
 def artifact_id(response):
     assert response.status_code == 302, response.get_data(as_text=True)[:400]
-    assert "/upload" not in response.headers["Location"]
-    return response.headers["Location"].rsplit("/", 1)[1]
+    location = response.headers["Location"]
+    assert "/upload" not in location
+    # A single upload goes straight on to the share form: /files/<id>/shares/new
+    if location.endswith("/shares/new"):
+        location = location[: -len("/shares/new")]
+    return location.rsplit("/", 1)[1]
 
 
 def frame_url(browser, aid, version=None):
@@ -446,15 +450,14 @@ def test_publish_replace_and_rollback(app, cfg, browser, owner, content):
     with app.app_context():
         artifact = db.get(Artifact, aid)
         v2 = artifact.versions[0]
-        assert v2.number == 2 and v2.state == "draft"
-        assert artifact.current_version_id == v1, "a new upload never replaces the published version by itself"
+        assert v2.number == 2 and v2.state == "published"
+        assert artifact.current_version_id == v2.id, "a new version is live at once, as in any file drive"
         v1_bytes = (uploads.version_dir(cfg, db.get(Version, v1).storage_key) / "original").read_bytes()
-        assert v1_bytes == b"<h1>one</h1>", "published bytes are immutable"
+        assert v1_bytes == b"<h1>one</h1>", "older bytes are kept, never overwritten"
         v2 = v2.id
     assert content.get(frame_url(browser, aid, v1), base_url=CONTENT).get_data() == b"<h1>one</h1>"
     assert content.get(frame_url(browser, aid, v2), base_url=CONTENT).get_data() == b"<h1>two</h1>"
 
-    browser.post(f"/admin/files/{aid}/versions/{v2}/publish", form_page=f"/admin/files/{aid}")
     browser.post(f"/admin/files/{aid}/versions/{v1}/publish", form_page=f"/admin/files/{aid}")
     with app.app_context():
         assert db.get(Artifact, aid).current_version_id == v1

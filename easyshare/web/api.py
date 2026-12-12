@@ -382,6 +382,8 @@ def create_file():
     name, description, ingested = _upload_from_request()
     try:
         artifact = artifacts.create(g.user, name, ingested, description)
+        # Live at once, as in any file drive. A new file has no links yet, so nobody sees it.
+        artifacts.publish(g.user, artifact, artifact.versions[0])
         db.commit()
     except BaseException:
         db.rollback()
@@ -463,10 +465,18 @@ def list_versions(file_id: str):
 @idempotent("versions.create", "files:write")
 def create_version(file_id: str):
     need("files:write")
+    need("versions:publish")    # the new version is live at once
     artifact = _file(file_id)
+    # A new version is live at once. Showing it through a public link needs the flag and the scope,
+    # checked before any bytes are stored.
+    flag = request.form.get("confirm_public") if request.files else body().get("confirm_public")
+    confirm = str(flag).lower() in ("1", "true") and "shares:public" in g.scopes
+    affected = shares.publish_public_impact(artifact, cfg())
+    if affected and not confirm:
+        raise ValidationError("files.error.public_confirm", links=", ".join(s.label for s in affected))
     _name, _description, ingested = _upload_from_request()
     try:
-        version = artifacts.add_version(g.user, artifact, ingested)
+        version = artifacts.add_version(g.user, artifact, ingested, cfg=cfg(), confirm_public=confirm)
         db.commit()
     except BaseException:
         db.rollback()
