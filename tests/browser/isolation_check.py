@@ -43,8 +43,9 @@ def run(engine, args) -> list[str]:
     page.goto(args.url + "/admin/files/upload")
     page.set_input_files("#files", str(FIXTURE))
     page.click("form[enctype] button.btn-primary")
-    page.wait_for_url(FILE_PAGE)
-    detail = page.url.split("?")[0].split("#")[0]
+    page.wait_for_url(re.compile(r"/admin/files/[0-9a-f]{32}/shares/new"))   # one upload opens the share form
+    detail = FILE_PAGE.search(page.url).group(0)
+    detail = page.url.split(detail)[0] + detail
     page.goto(detail + "/preview")
     page.wait_for_selector("iframe.viewer-frame")
     frame = None
