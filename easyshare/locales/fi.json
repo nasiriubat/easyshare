@@ -1143,6 +1143,7 @@
   "settings.timezone_help": "Valitse luettelosta tai kirjoita nimi, kuten Europe/Helsinki. Sivut ja sähköpostit näyttävät ajat tällä vyöhykkeellä. Päivämäärään päättyvä linkki päättyy keskiyöllä tällä vyöhykkeellä. Jokainen voi valita oman vyöhykkeensä profiilissaan.",
   "setup.title": "Aloitus",
   "setup.intro": "Kolme askelta ensimmäiseen jaettuun tiedostoon.",
+  "setup.progress": "{done}/{total} tehty",
   "setup.hide": "Piilota",
   "setup.done": "Tehty",
   "setup.email": "Ota sähköposti käyttöön",

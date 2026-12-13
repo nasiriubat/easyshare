@@ -820,6 +820,7 @@ a.stat:hover { border-color: var(--es-border-strong); }
 .setup-mark { width: 1.625rem; height: 1.625rem; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; border: 1px dashed var(--es-border-strong); font-size: var(--es-text-xs); font-weight: 600; color: var(--es-muted); font-variant-numeric: tabular-nums; }
 .setup-list li.done .setup-mark { background: var(--es-accent); color: var(--es-on-accent); border: 0; }
 .setup-list li.done .setup-mark .icon { width: 0.8rem; height: 0.8rem; }
+.setup-progress { display: none; margin-left: 0.5rem; padding: 0 0.45rem; border-radius: 999px; background: var(--es-accent-soft); color: var(--es-accent-text); font-size: var(--es-text-xs); font-weight: 600; font-variant-numeric: tabular-nums; vertical-align: 0.1em; }
 .setup-list li.done .fw-medium { color: var(--es-muted); text-decoration: line-through; text-decoration-color: var(--es-border-strong); }
 
 /* ---------------------------------------------------------------------------------------- */
@@ -1097,6 +1098,12 @@ body.signin { display: block; padding: 0; background-image: none; }
   .signin-main { align-items: flex-start; padding-top: 5rem; background: var(--es-canvas); background-image: radial-gradient(40rem 20rem at 50% -5%, var(--es-accent-soft), transparent 70%); }
   .signin-form { background: var(--es-surface); border: 1px solid var(--es-border); border-radius: var(--es-r-xl); padding: 1.75rem; box-shadow: var(--es-sh-pop); }
 }
+@media (max-width: 575.98px) {
+  /* Phones: the form is the page; no floating card, no tinted band */
+  .signin-main { padding: 4rem 1.25rem 1.5rem; background: var(--es-surface); background-image: none; }
+  .signin-form { border: 0; border-radius: 0; padding: 0; box-shadow: none; background: transparent; }
+  .signin-brand-small { margin-bottom: 1.75rem; }
+}
 
 /* Recipient folder listing */
 body.folder-index { min-height: 100vh; background: var(--es-canvas); }
@@ -1274,6 +1281,17 @@ html:not([data-bs-theme]) .theme-to-light { display: none; }
   .table-compact-m .row-actions .btn-row .icon { width: 1.05rem; height: 1.05rem; margin: 0; }
   .table-compact-m .row-actions form { display: inline-flex; }
   .table-compact-m .stack-label { display: none; }
+  /* Detail cells: badge and its note on one line, "Active · Ends in 30 days" */
+  .table-compact-m.table-stack td:not(.cell-check):not(.cell-name):not(.actions) { display: flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+  .table-compact-m.table-stack td:not(.cell-check):not(.cell-name):not(.actions) .row-note { margin: 0; padding: 0; }
+  .table-compact-m.table-stack td:not(.cell-check):not(.cell-name):not(.actions) .row-note:not(:empty)::before { content: "·"; margin-right: 0.35rem; }
+  .table-compact-m.table-stack td:not(.cell-check):not(.cell-name):not(.actions) .row-note:empty { display: none; }
+  /* Get started: one line per step that is left, done steps folded away */
+  .setup-card { padding: 1rem; }
+  .setup-card .setup-intro, .setup-list .setup-text .small, .setup-list li.done { display: none; }
+  .setup-list { margin-top: 0.5rem; }
+  .setup-list li { padding: 0.5rem 0; gap: 0.625rem; }
+  .setup-progress { display: inline-flex; }
 
   /* Several filters: two to a row instead of four squeezed into one */
   .filter-bar > .form-select, .filter-bar > input[type="date"] { flex: 1 1 calc(50% - 0.25rem); }
@@ -1327,9 +1345,11 @@ body.has-selection .content { padding-bottom: 7rem; }
 .gate-card > .trust-line .icon { margin-top: 0.12rem; flex: none; }
 .folder-main > .trust-line { margin-top: 1.5rem; }
 @media (max-width: 575.98px) {
-  body.gate { justify-content: flex-start; padding: 4rem 0.75rem 1.5rem; }
-  .gate-card { padding: 1.5rem 1.25rem 1.25rem; }
-  .gate-card > .trust-line { margin: 1.25rem -1.25rem -1.25rem; }
+  /* Phones: the page is the card; no floating box, no tinted band */
+  body.gate { justify-content: flex-start; padding: 3.75rem 1.25rem 1.5rem; background: var(--es-surface); background-image: none; }
+  .gate-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  .gate-brand { margin-bottom: 1.5rem; }
+  .gate-card > .trust-line { margin: 1.5rem 0 0; border: 1px solid var(--es-border-soft); border-radius: var(--es-r-lg); }
   .gate-title { font-size: 1.25rem; }
 }
 .event-ref a { display: inline-flex; align-items: center; min-height: 24px; max-width: 100%; }
