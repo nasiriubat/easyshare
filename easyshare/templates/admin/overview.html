@@ -15,8 +15,9 @@
     {% if setup %}
     <section class="panel setup-card" aria-labelledby="setup-heading">
       <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
-        <div><h2 id="setup-heading" class="panel-title mb-1">{{ t('setup.title') }}</h2>
-          <p class="text-secondary mb-0">{{ t('setup.intro') }}</p></div>
+        {% set done_count = setup|selectattr(1)|list|length %}
+        <div><h2 id="setup-heading" class="panel-title mb-1">{{ t('setup.title') }}<span class="setup-progress">{{ t('setup.progress', done=done_count, total=setup|length) }}</span></h2>
+          <p class="text-secondary mb-0 setup-intro">{{ t('setup.intro') }}</p></div>
         <form method="post" action="{{ url_for('admin.hide_setup') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-ghost btn-sm">{{ t('setup.hide') }}</button>

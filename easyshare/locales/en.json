@@ -1143,6 +1143,7 @@
   "settings.timezone_help": "Pick from the list or type a name such as Europe/Helsinki. Pages and emails show times in this zone. A link that ends on a date ends at midnight in this zone. Each person can choose their own zone on their profile.",
   "setup.title": "Get started",
   "setup.intro": "Three steps to your first shared file.",
+  "setup.progress": "{done} of {total} done",
   "setup.hide": "Hide",
   "setup.done": "Done",
   "setup.email": "Set up email",
